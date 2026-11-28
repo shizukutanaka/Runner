@@ -93,11 +93,11 @@ class BackupService {
       await this.createManifest(backupPath);
 
       // Compress backup
-      const archivePath = await this.compressBackup(backupPath);
+      let archivePath = await this.compressBackup(backupPath);
 
       // Encrypt if enabled
       if (this.encryptBackups) {
-        await this.encryptBackup(archivePath);
+        archivePath = await this.encryptBackup(archivePath);
       }
 
       // Upload to remote storage if configured
@@ -296,8 +296,10 @@ class BackupService {
     try {
       await encryptionService.encryptFile(archivePath, encryptedPath);
       await fs.unlink(archivePath); // Remove unencrypted archive
-      await fs.rename(encryptedPath, archivePath);
-      logger.info('[BackupService] Backup encrypted');
+      // 暗号化済みであることを文件名で保持する。`.tar.gz` に改名すると、
+      // restore/verify が平文gzipとして扱い、暗号化バックアップを復元できない
+      logger.info('[BackupService] Backup encrypted', { file: path.basename(encryptedPath) });
+      return encryptedPath;
     } catch (error) {
       logger.error('[BackupService] Encryption failed', { error: error.message });
       throw error;
@@ -335,7 +337,9 @@ class BackupService {
     try {
       const files = await fs.readdir(this.backupDir);
       const backupFiles = files
-        .filter((f) => f.startsWith('backup-') && f.endsWith('.tar.gz'))
+        .filter(
+          (f) => f.startsWith('backup-') && (f.endsWith('.tar.gz') || f.endsWith('.tar.gz.enc'))
+        )
         .sort()
         .reverse();
 
@@ -353,6 +357,34 @@ class BackupService {
     }
   }
 
+  // tar.gzとして読む前に、暗号化済みアーカイブを一時的に復号する。
+  // 現在の命名では `.enc` が暗号化済みを示す。加えて、以前の実装は
+  // 暗号化ファイルを `.tar.gz` に改名していたため、gzip magic (1f 8b) が
+  // 無い `.tar.gz` も暗号化済みとして扱い、既存バックアップを復元可能にする
+  async prepareArchiveForExtraction(archivePath, workDir) {
+    let encrypted = archivePath.endsWith('.enc');
+
+    if (!encrypted) {
+      const handle = await fs.open(archivePath, 'r');
+      try {
+        const magic = Buffer.alloc(2);
+        const { bytesRead } = await handle.read(magic, 0, 2, 0);
+        encrypted = !(bytesRead === 2 && magic[0] === 0x1f && magic[1] === 0x8b);
+      } finally {
+        await handle.close();
+      }
+    }
+
+    if (!encrypted) {
+      return archivePath;
+    }
+
+    const decryptedName = path.basename(archivePath).replace(/\.enc$/, '');
+    const decryptedPath = path.join(workDir, decryptedName);
+    await encryptionService.decryptFile(archivePath, decryptedPath);
+    return decryptedPath;
+  }
+
   // Restore from backup
   async restoreFromBackup(backupFile) {
     const restorePath = path.join(this.backupDir, 'restore-temp');
@@ -364,19 +396,22 @@ class BackupService {
       await fs.mkdir(restorePath, { recursive: true });
 
       // Decrypt if needed
-      let archivePath = path.join(this.backupDir, backupFile);
-      if (backupFile.endsWith('.enc')) {
-        const decryptedPath = archivePath.replace('.enc', '');
-        await encryptionService.decryptFile(archivePath, decryptedPath);
-        archivePath = decryptedPath;
-      }
+      const storedArchivePath = path.join(this.backupDir, backupFile);
+      const archivePath = await this.prepareArchiveForExtraction(storedArchivePath, restorePath);
 
       // Extract archive
       await execAsync(`tar -xzf ${archivePath} -C ${restorePath}`);
 
-      // Find the extracted backup directory
-      const dirs = await fs.readdir(restorePath);
-      const backupDir = path.join(restorePath, dirs[0]);
+      // Find the extracted backup directory. 復号した一時ファイルも
+      // restorePath 内に置かれるため、先頭要素を無条件に信用しない
+      const entries = await fs.readdir(restorePath, { withFileTypes: true });
+      const backupDirEntry = entries.find(
+        (entry) => entry.isDirectory() && entry.name.startsWith('backup-')
+      );
+      if (!backupDirEntry) {
+        throw new Error('Backup archive does not contain a backup directory');
+      }
+      const backupDir = path.join(restorePath, backupDirEntry.name);
 
       // Verify manifest
       const manifestPath = path.join(backupDir, 'manifest.json');
@@ -530,7 +565,9 @@ class BackupService {
   async getBackupList() {
     try {
       const files = await fs.readdir(this.backupDir);
-      const backupFiles = files.filter((f) => f.startsWith('backup-') && f.endsWith('.tar.gz'));
+      const backupFiles = files.filter(
+        (f) => f.startsWith('backup-') && (f.endsWith('.tar.gz') || f.endsWith('.tar.gz.enc'))
+      );
 
       const backups = [];
       for (const file of backupFiles) {
@@ -559,14 +596,22 @@ class BackupService {
     try {
       await fs.mkdir(tempDir, { recursive: true });
 
-      const archivePath = path.join(this.backupDir, backupFile);
+      const storedArchivePath = path.join(this.backupDir, backupFile);
+      const archivePath = await this.prepareArchiveForExtraction(storedArchivePath, tempDir);
 
       // Extract backup
       await execAsync(`tar -xzf ${archivePath} -C ${tempDir}`);
 
-      // Find manifest
-      const dirs = await fs.readdir(tempDir);
-      const backupDir = path.join(tempDir, dirs[0]);
+      // Find manifest. verify-temp には復号ファイルも残るため、
+      // 先頭要素ではなくバックアップディレクトリを明示的に探す
+      const entries = await fs.readdir(tempDir, { withFileTypes: true });
+      const backupDirEntry = entries.find(
+        (entry) => entry.isDirectory() && entry.name.startsWith('backup-')
+      );
+      if (!backupDirEntry) {
+        throw new Error('Backup archive does not contain a backup directory');
+      }
+      const backupDir = path.join(tempDir, backupDirEntry.name);
       const manifestPath = path.join(backupDir, 'manifest.json');
 
       const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'));
