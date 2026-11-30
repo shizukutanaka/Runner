@@ -30,7 +30,7 @@ describe('暗号化バックアップが検証可能であること', () => {
     await fs.rm(tempDir, { recursive: true, force: true });
   });
 
-  const writeFixtureArchive = async () => {
+  const writeFixtureArchive = async (manifest) => {
     const backupName = 'backup-fixture';
     const sourceDir = path.join(tempDir, backupName);
     await fs.mkdir(sourceDir, { recursive: true });
@@ -39,7 +39,7 @@ describe('暗号化バックアップが検証可能であること', () => {
     await fs.writeFile(path.join(sourceDir, 'database.db'), dbBytes);
 
     const checksum = crypto.createHash('sha256').update(dbBytes).digest('hex');
-    const manifest = {
+    const validManifest = {
       timestamp: new Date().toISOString(),
       files: [
         {
@@ -50,7 +50,8 @@ describe('暗号化バックアップが検証可能であること', () => {
         }
       ]
     };
-    await fs.writeFile(path.join(sourceDir, 'manifest.json'), JSON.stringify(manifest, null, 2));
+    const manifestValue = manifest === undefined ? validManifest : manifest;
+    await fs.writeFile(path.join(sourceDir, 'manifest.json'), JSON.stringify(manifestValue, null, 2));
 
     const archivePath = path.join(tempDir, `${backupName}.tar.gz`);
     await execFileAsync('tar', ['-czf', archivePath, '-C', tempDir, backupName]);
@@ -138,5 +139,31 @@ describe('暗号化バックアップが検証可能であること', () => {
       backupService.restoreConfiguration = originalRestoreConfiguration;
       backupService.restoreUploadedFiles = originalRestoreUploadedFiles;
     }
+  });
+
+  it.each([
+    ['null', null, 'manifest must be an object'],
+    ['files 欠落', { timestamp: new Date().toISOString() }, 'files must be an array'],
+    ['files が文字列', { files: 'database.db' }, 'files must be an array'],
+    ['要素が null', { files: [null] }, 'files entries must be objects'],
+    [
+      'path が ../ で外側を指す',
+      { files: [{ path: '../outside.db', checksum: 'unused-checksum' }] },
+      'file path must stay within backup directory'
+    ]
+  ])('verifyBackup は壊れた manifest (%s) を明確な Error で拒否する', async (_name, manifest, message) => {
+    const archivePath = await writeFixtureArchive(manifest);
+
+    await expect(backupService.verifyBackup(path.basename(archivePath))).rejects.toThrow(
+      `Invalid backup manifest: ${message}`
+    );
+  });
+
+  it('restoreFromBackup も null manifest を明確な Error で拒否する', async () => {
+    const archivePath = await writeFixtureArchive(null);
+
+    await expect(backupService.restoreFromBackup(path.basename(archivePath))).rejects.toThrow(
+      'Invalid backup manifest: manifest must be an object'
+    );
   });
 });

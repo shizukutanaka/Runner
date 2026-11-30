@@ -385,6 +385,43 @@ class BackupService {
     return decryptedPath;
   }
 
+  // Validate backup manifest shape before any manifest path is used
+  validateManifest(manifest, backupDir) {
+    if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) {
+      throw new Error('Invalid backup manifest: manifest must be an object');
+    }
+
+    if (!Array.isArray(manifest.files)) {
+      throw new Error('Invalid backup manifest: files must be an array');
+    }
+
+    const resolvedBackupDir = path.resolve(backupDir);
+    for (const fileInfo of manifest.files) {
+      if (!fileInfo || typeof fileInfo !== 'object' || Array.isArray(fileInfo)) {
+        throw new Error('Invalid backup manifest: files entries must be objects');
+      }
+
+      if (typeof fileInfo.path !== 'string' || fileInfo.path.length === 0) {
+        throw new Error('Invalid backup manifest: file path must be a non-empty string');
+      }
+
+      if (typeof fileInfo.checksum !== 'string') {
+        throw new Error('Invalid backup manifest: file checksum must be a string');
+      }
+
+      const resolvedPath = path.resolve(resolvedBackupDir, fileInfo.path);
+      const relativePath = path.relative(resolvedBackupDir, resolvedPath);
+      if (
+        !relativePath ||
+        relativePath === '..' ||
+        relativePath.startsWith(`..${path.sep}`) ||
+        path.isAbsolute(relativePath)
+      ) {
+        throw new Error('Invalid backup manifest: file path must stay within backup directory');
+      }
+    }
+  }
+
   // Restore from backup
   async restoreFromBackup(backupFile) {
     const restorePath = path.join(this.backupDir, 'restore-temp');
@@ -416,6 +453,7 @@ class BackupService {
       // Verify manifest
       const manifestPath = path.join(backupDir, 'manifest.json');
       const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'));
+      this.validateManifest(manifest, backupDir);
 
       logger.info('[BackupService] Backup manifest verified', {
         timestamp: manifest.timestamp,
@@ -615,6 +653,7 @@ class BackupService {
       const manifestPath = path.join(backupDir, 'manifest.json');
 
       const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'));
+      this.validateManifest(manifest, backupDir);
 
       // Verify file checksums
       let valid = true;
