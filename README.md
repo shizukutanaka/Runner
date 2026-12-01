@@ -83,7 +83,7 @@ Enterprise-grade live streaming comment management platform that unifies YouTube
 - すべてリアルタイム処理（WebSocket経由で自動フィード）
 - O(1)メモリ効率のCircularBuffer実装
 - 入力検証によるDoS攻撃対策
-- テストによる品質保証（リポジトリ全体で46スイート・625件。`cd backend && npm test` で実行）
+- テストによる品質保証（リポジトリ全体で76スイート・828件。`cd backend && npm test` で実行）
 
 ### 統合分析ダッシュボード
 - **クロスプラットフォーム統計**: YouTubeとTwitchの統合メトリクス表示
@@ -658,7 +658,7 @@ Before starting development work, see [`docs/FEATURE_AUDIT.md`](docs/FEATURE_AUD
 
 ### FAQ
 **Q: サポートされている言語は何ですか？ / Which languages are supported?**
-A: UI は10言語以上、コメント翻訳は20言語以上に対応しています。最新情報は `frontend/src/i18n/` の定義を確認してください。
+A: UI は日本語と英語の2言語に対応しています（`frontend/src/locales/` の ja / en）。バックエンドの言語判定は15言語に対応しています（`backend/src/i18n.js`）。
 
 **Q: 無料で使用できますか？ / Is it free to use?**
 A: 基本機能は無料で提供します。有償サポートとプレミアム版の提供予定はありません。
