@@ -437,7 +437,7 @@ class BackupService {
       const archivePath = await this.prepareArchiveForExtraction(storedArchivePath, restorePath);
 
       // Extract archive
-      await execAsync(`tar -xzf ${archivePath} -C ${restorePath}`);
+      await execAsync(`tar --no-same-owner -xzf ${archivePath} -C ${restorePath}`);
 
       // Find the extracted backup directory. 復号した一時ファイルも
       // restorePath 内に置かれるため、先頭要素を無条件に信用しない
@@ -638,7 +638,7 @@ class BackupService {
       const archivePath = await this.prepareArchiveForExtraction(storedArchivePath, tempDir);
 
       // Extract backup
-      await execAsync(`tar -xzf ${archivePath} -C ${tempDir}`);
+      await execAsync(`tar --no-same-owner -xzf ${archivePath} -C ${tempDir}`);
 
       // Find manifest. verify-temp には復号ファイルも残るため、
       // 先頭要素ではなくバックアップディレクトリを明示的に探す
