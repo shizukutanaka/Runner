@@ -311,6 +311,9 @@ exports.getLogs = async (req, res, next) => {
         } catch (parseErr) {
           continue; // 開発時のテキスト形式など、JSONでない行は飛ばす
         }
+        if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) {
+          continue;
+        }
 
         const ts = entry.timestamp ? new Date(entry.timestamp).getTime() : null;
         if (from !== null && (ts === null || ts < from)) continue;
