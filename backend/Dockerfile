@@ -9,9 +9,10 @@
 #    生成されていなかった。
 #  - distroless には node が PATH に無いため、docker-composeの
 #    `CMD node -e ...` ヘルスチェックは永久にunhealthyを返す。
-# 単一ランタイム（node:18-alpine）に統一してこれらをまとめて解消している。
+# 単一ランタイム（node:20-alpine）に統一してこれらをまとめて解消している。
+# Node 20.17 以上は sqlite3 6.x の必須要件（package.json の engines と一致）。
 
-FROM node:18-alpine AS deps
+FROM node:20-alpine AS deps
 
 # sqlite3 のネイティブビルドに必要
 RUN apk add --no-cache python3 make g++
@@ -22,7 +23,7 @@ COPY package*.json ./
 
 RUN npm ci --omit=dev && npm cache clean --force
 
-FROM node:18-alpine AS production
+FROM node:20-alpine AS production
 
 ENV NODE_ENV=production
 ENV PORT=4000

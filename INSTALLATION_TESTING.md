@@ -4,7 +4,7 @@ Quick start guide for installing and running the new testing infrastructure.
 
 ## Prerequisites
 
-- Node.js 18+ and npm 8+
+- Node.js 20.17+ and npm 8+
 - Git (for version control)
 
 ---
