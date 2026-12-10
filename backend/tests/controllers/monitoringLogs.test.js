@@ -100,4 +100,28 @@ describe('monitoringController getLogs log-line shape guard', () => {
     expect(response.data.logs).toHaveLength(2);
     expect(response.data.stats).toEqual({ total: 2, errors: 1, warnings: 0, infos: 1, debugs: 0 });
   });
+
+  it('負値の limit は下限1へクランプされ、正常エントリと stats が返る', async () => {
+    await writeFixture([JSON.stringify(validInfo), JSON.stringify(validError)]);
+
+    const { response, error } = await invokeGetLogs({ limit: '-5' });
+
+    expect(error).toBeNull();
+    expect(response.status).toBe(200);
+    expect(response.data.logs).toHaveLength(1);
+    expect(response.data.stats).toEqual({ total: 2, errors: 1, warnings: 0, infos: 1, debugs: 0 });
+    expect(response.data.pagination.limit).toBeGreaterThanOrEqual(1);
+  });
+
+  it('limit=0 も下限1へクランプされる', async () => {
+    await writeFixture([JSON.stringify(validInfo), JSON.stringify(validError)]);
+
+    const { response, error } = await invokeGetLogs({ limit: '0' });
+
+    expect(error).toBeNull();
+    expect(response.status).toBe(200);
+    expect(response.data.logs).toHaveLength(1);
+    expect(response.data.stats.total).toBe(2);
+    expect(response.data.pagination.limit).toBe(1);
+  });
 });

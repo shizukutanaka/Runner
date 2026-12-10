@@ -268,7 +268,8 @@ exports.getLogs = async (req, res, next) => {
   // DBにテーブルを足しても、そこへ書く経路が無い以上いつまでも空のままになる。
   try {
     const { level = 'all', limit = 100, offset = 0, startDate, endDate } = req.query;
-    const max = Math.min(parseInt(limit, 10) || 100, 500);
+    const parsedLimit = parseInt(limit, 10);
+    const max = Math.min(Math.max(Number.isNaN(parsedLimit) ? 100 : parsedLimit, 1), 500);
     const skip = Math.max(parseInt(offset, 10) || 0, 0);
 
     const logDir = path.resolve(__dirname, '..', '..', 'logs');
