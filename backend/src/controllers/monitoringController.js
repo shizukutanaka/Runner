@@ -271,6 +271,17 @@ exports.getLogs = async (req, res, next) => {
     const parsedLimit = parseInt(limit, 10);
     const max = Math.min(Math.max(Number.isNaN(parsedLimit) ? 100 : parsedLimit, 1), 500);
     const skip = Math.max(parseInt(offset, 10) || 0, 0);
+    const parsedStartDate = startDate ? new Date(startDate).getTime() : null;
+    const parsedEndDate = endDate ? new Date(endDate).getTime() : null;
+
+    if (startDate && Number.isNaN(parsedStartDate)) {
+      next({ status: 400, message: 'startDate が有効な日付として解釈できません' });
+      return;
+    }
+    if (endDate && Number.isNaN(parsedEndDate)) {
+      next({ status: 400, message: 'endDate が有効な日付として解釈できません' });
+      return;
+    }
 
     const logDir = path.resolve(__dirname, '..', '..', 'logs');
     let files = [];
@@ -286,8 +297,8 @@ exports.getLogs = async (req, res, next) => {
     }
 
     const wanted = level === 'all' ? null : String(level).toLowerCase();
-    const from = startDate ? new Date(startDate).getTime() : null;
-    const to = endDate ? new Date(endDate).getTime() : null;
+    const from = parsedStartDate;
+    const to = parsedEndDate;
     const stats = { total: 0, errors: 0, warnings: 0, infos: 0, debugs: 0 };
     const collected = [];
 
@@ -316,7 +327,8 @@ exports.getLogs = async (req, res, next) => {
           continue;
         }
 
-        const ts = entry.timestamp ? new Date(entry.timestamp).getTime() : null;
+        const parsedTs = entry.timestamp ? new Date(entry.timestamp).getTime() : null;
+        const ts = Number.isNaN(parsedTs) ? null : parsedTs;
         if (from !== null && (ts === null || ts < from)) continue;
         if (to !== null && (ts === null || ts > to)) continue;
 
@@ -407,6 +419,10 @@ exports.getAlerts = async (req, res, next) => {
       limit = 50,
       offset = 0
     } = req.query;
+    const parsedLimit = parseInt(limit, 10);
+    const safeLimit = Math.min(Math.max(Number.isNaN(parsedLimit) ? 50 : parsedLimit, 1), 200);
+    const parsedOffset = parseInt(offset, 10);
+    const safeOffset = Math.max(Number.isNaN(parsedOffset) ? 0 : parsedOffset, 0);
 
     let query = `
       SELECT
@@ -440,7 +456,7 @@ exports.getAlerts = async (req, res, next) => {
     }
 
     query += ' ORDER BY created_at DESC LIMIT ? OFFSET ?';
-    params.push(parseInt(limit), parseInt(offset));
+    params.push(safeLimit, safeOffset);
 
     const alerts = await new Promise((resolve, reject) => {
       db.all(query, params, (err, rows) => {
@@ -479,8 +495,8 @@ exports.getAlerts = async (req, res, next) => {
         alerts,
         stats: alertStats,
         pagination: {
-          limit: parseInt(limit),
-          offset: parseInt(offset),
+          limit: safeLimit,
+          offset: safeOffset,
           total: alertStats.total
         }
       },
