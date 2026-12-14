@@ -109,7 +109,7 @@ class BackupService {
       await this.cleanupOldBackups();
 
       // Remove uncompressed backup directory
-      await fs.rmdir(backupPath, { recursive: true });
+      await fs.rm(backupPath, { recursive: true, force: true });
 
       logger.info('[BackupService] Full backup completed', {
         backupName,
@@ -129,7 +129,7 @@ class BackupService {
 
       // Clean up failed backup
       try {
-        await fs.rmdir(backupPath, { recursive: true });
+        await fs.rm(backupPath, { recursive: true, force: true });
       } catch (cleanupError) {
         // Ignore cleanup errors
       }
@@ -470,7 +470,7 @@ class BackupService {
       await this.restoreUploadedFiles(backupDir);
 
       // Clean up
-      await fs.rmdir(restorePath, { recursive: true });
+      await fs.rm(restorePath, { recursive: true, force: true });
 
       logger.info('[BackupService] Restore completed successfully');
 
@@ -483,7 +483,7 @@ class BackupService {
 
       // Clean up
       try {
-        await fs.rmdir(restorePath, { recursive: true });
+        await fs.rm(restorePath, { recursive: true, force: true });
       } catch (cleanupError) {
         // Ignore cleanup errors
       }
@@ -673,7 +673,7 @@ class BackupService {
       }
 
       // Clean up
-      await fs.rmdir(tempDir, { recursive: true });
+      await fs.rm(tempDir, { recursive: true, force: true });
 
       return {
         valid,
@@ -685,7 +685,7 @@ class BackupService {
 
       // Clean up
       try {
-        await fs.rmdir(tempDir, { recursive: true });
+        await fs.rm(tempDir, { recursive: true, force: true });
       } catch (cleanupError) {
         // Ignore
       }
