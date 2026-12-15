@@ -11,6 +11,32 @@ const dbGet = (sql, params = []) => new Promise((resolve, reject) => {
   db.get(sql, params, (err, row) => { if (err) reject(err); else resolve(row); });
 });
 
+const dbAll = (sql, params = []) => new Promise((resolve, reject) => {
+  db.all(sql, params, (err, rows) => { if (err) reject(err); else resolve(rows || []); });
+});
+
+const waitForSchema = async () => {
+  const deadline = Date.now() + 55000;
+  while (Date.now() < deadline) {
+    try {
+      const [commentColumns, heldColumns, settingsTable] = await Promise.all([
+        dbAll('PRAGMA table_info(comments)'),
+        dbAll('PRAGMA table_info(held_messages)'),
+        dbGet('SELECT 1 AS present FROM sqlite_master WHERE type = \'table\' AND name = \'user_settings\'')
+      ]);
+      if (commentColumns.some((column) => column.name === 'platform_message_id')
+        && heldColumns.some((column) => column.name === 'platform_message_id')
+        && settingsTable) {
+        return;
+      }
+    } catch (error) {
+      // db.execによる初期化が終わるまではテーブル自体が無い。固定秒ではなく実際に待つ
+    }
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  throw new Error('Timed out waiting for ingest idempotency test schema');
+};
+
 const count = async (platformMessageId) => {
   const c = await dbGet('SELECT COUNT(*) AS n FROM comments WHERE platform_message_id = ?', [platformMessageId]);
   const h = await dbGet('SELECT COUNT(*) AS n FROM held_messages WHERE platform_message_id = ?', [platformMessageId]);
@@ -18,12 +44,13 @@ const count = async (platformMessageId) => {
 };
 
 describe('取り込みの冪等性', () => {
-  beforeAll(async () => { await new Promise((r) => setTimeout(r, 300)); });
+  beforeAll(waitForSchema, 60000);
 
   it('同じplatformMessageIdを5並列で取り込んでも、保存されるのは1件だけ', async () => {
     const pid = `idem_${Date.now()}_a`;
+    const user = `idem_user_a_${Date.now()}`;
     const results = await Promise.all(Array.from({ length: 5 }, () => ingestComment({
-      content: 'こんにちは、配信たのしいです', user: `idem_user_a_${Date.now()}`, platform: 'youtube',
+      content: 'こんにちは、配信たのしいです', user, platform: 'youtube',
       platformMessageId: pid
     })));
     expect(await count(pid)).toBe(1);
