@@ -55,8 +55,10 @@ const validateId = (id) => {
 exports.listUsers = asyncHandler(async (req, res) => {
   const { platform, status, search, limit = 50, offset = 0 } = req.query;
 
-  const safeLimit = Math.min(Math.max(parseInt(limit, 10) || 50, 1), 200);
-  const safeOffset = Math.max(parseInt(offset, 10) || 0, 0);
+  const parsedLimit = parseInt(limit, 10);
+  const safeLimit = Math.min(Math.max(Number.isNaN(parsedLimit) ? 50 : parsedLimit, 1), 200);
+  const parsedOffset = parseInt(offset, 10);
+  const safeOffset = Math.max(Number.isNaN(parsedOffset) ? 0 : parsedOffset, 0);
 
   const conditions = [];
   const params = [];

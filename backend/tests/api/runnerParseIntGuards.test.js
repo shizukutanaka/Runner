@@ -60,6 +60,12 @@ describe('runner pagination parseInt guards', () => {
       'INSERT INTO users (id, platform, username, status) VALUES (?, ?, ?, ?)',
       [userId, 'youtube', `parseint_user_${process.pid}`, 'active']
     );
+    for (let index = 0; index < 2; index += 1) {
+      await dbRun(
+        'INSERT INTO users (id, platform, username, status) VALUES (?, ?, ?, ?)',
+        [`${userId}-list-${index}`, 'youtube', `parseint_user_${process.pid}_list_${index}`, 'active']
+      );
+    }
 
     for (let index = 0; index < 3; index += 1) {
       const createdAt = `2026-01-0${index + 1}T00:00:00.000Z`;
@@ -179,6 +185,59 @@ describe('runner pagination parseInt guards', () => {
         offset: expectedOffset,
         hasMore: expectedHasMore
       });
+    });
+  });
+
+  describe('GET /api/users', () => {
+    const userListQuery = `search=parseint_user_${process.pid}`;
+
+    it('keeps valid limit/offset unchanged', async () => {
+      const res = await auth(request(app).get(`/api/users?${userListQuery}&limit=2&offset=1`));
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.users).toHaveLength(2);
+      expect(res.body.data.pagination).toEqual({ limit: 2, offset: 1, hasMore: false });
+    });
+
+    it.each([
+      ['negative values', 'limit=-5&offset=-3', 1, 0, 1],
+      ['NaN-producing strings', 'limit=abc&offset=xyz', 50, 0, 3],
+      ['an oversized limit', 'limit=999999&offset=0', 200, 0, 3],
+      ['a zero limit', 'limit=0&offset=0', 1, 0, 1]
+    ])('clamps %s to the same contract as the fixed user history endpoints', async (
+      label,
+      query,
+      expectedLimit,
+      expectedOffset,
+      expectedRows
+    ) => {
+      const res = await auth(request(app).get(`/api/users?${userListQuery}&${query}`));
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.users).toHaveLength(expectedRows);
+      expect(res.body.data.pagination.limit).toBe(expectedLimit);
+      expect(res.body.data.pagination.offset).toBe(expectedOffset);
+    });
+  });
+
+  describe('GET /api/comments', () => {
+    it('keeps valid limit/offset unchanged through the existing Joi validation', async () => {
+      const res = await auth(request(app).get(`/api/comments?search=${userId}&limit=2&offset=1`));
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.items).toHaveLength(2);
+      expect(res.body.data.pagination).toEqual({ total: 3, limit: 2, offset: 1 });
+    });
+
+    it.each([
+      ['negative values', 'limit=-5&offset=-3'],
+      ['NaN-producing strings', 'limit=abc&offset=xyz'],
+      ['an oversized limit', 'limit=999999&offset=0'],
+      ['a zero limit', 'limit=0&offset=0']
+    ])('rejects %s with 400 before reaching the controller query', async (label, query) => {
+      const res = await auth(request(app).get(`/api/comments?search=${userId}&${query}`));
+
+      expect(res.status).toBe(400);
     });
   });
 
