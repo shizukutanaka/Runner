@@ -719,6 +719,10 @@ exports.getUserChannelActivity = (req, res, next) => {
   const { id } = req.params;
   const { limit = 50, offset = 0 } = req.query;
   validateId(id);
+  const parsedLimit = parseInt(limit, 10);
+  const safeLimit = Math.min(Math.max(Number.isNaN(parsedLimit) ? 50 : parsedLimit, 1), 200);
+  const parsedOffset = parseInt(offset, 10);
+  const safeOffset = Math.max(Number.isNaN(parsedOffset) ? 0 : parsedOffset, 0);
 
   try {
     // ユーザーの基本情報を取得
@@ -741,7 +745,7 @@ exports.getUserChannelActivity = (req, res, next) => {
         LIMIT ? OFFSET ?
       `;
 
-      db.all(commentQuery, [id, parseInt(limit), parseInt(offset)], (commentErr, commentRows) => {
+      db.all(commentQuery, [id, safeLimit, safeOffset], (commentErr, commentRows) => {
         if (commentErr) return next({ status: 500, message: 'Failed to fetch comments', details: commentErr });
 
         // モデレーション履歴を取得。
@@ -883,9 +887,9 @@ exports.getUserChannelActivity = (req, res, next) => {
             moderationHistory: modRows,
             recentActivity: recentActivity,
             pagination: {
-              limit: parseInt(limit),
-              offset: parseInt(offset),
-              hasMore: commentRows.length === parseInt(limit)
+              limit: safeLimit,
+              offset: safeOffset,
+              hasMore: commentRows.length === safeLimit
             }
           };
 
