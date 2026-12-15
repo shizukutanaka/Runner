@@ -583,6 +583,10 @@ exports.getUserTimeoutHistory = (req, res, next) => {
   const { id } = req.params;
   const { limit = 20, offset = 0 } = req.query;
   validateId(id);
+  const parsedLimit = parseInt(limit, 10);
+  const safeLimit = Math.min(Math.max(Number.isNaN(parsedLimit) ? 20 : parsedLimit, 1), 200);
+  const parsedOffset = parseInt(offset, 10);
+  const safeOffset = Math.max(Number.isNaN(parsedOffset) ? 0 : parsedOffset, 0);
 
   const sql = `
     SELECT * FROM user_timeout_history
@@ -591,7 +595,7 @@ exports.getUserTimeoutHistory = (req, res, next) => {
     LIMIT ? OFFSET ?
   `;
 
-  db.all(sql, [id, parseInt(limit), parseInt(offset)], (err, history) => {
+  db.all(sql, [id, safeLimit, safeOffset], (err, history) => {
     if (err) return next({ status: 500, message: 'Database error', details: err });
 
     res.json({
@@ -611,8 +615,8 @@ exports.getUserTimeoutHistory = (req, res, next) => {
           notes: record.notes
         })),
         pagination: {
-          limit: parseInt(limit),
-          offset: parseInt(offset)
+          limit: safeLimit,
+          offset: safeOffset
         }
       },
       message: 'User timeout history retrieved'
@@ -623,6 +627,10 @@ exports.getUserTimeoutHistory = (req, res, next) => {
 // 全ユーザーのアクティブタイムアウト取得
 exports.getAllActiveTimeouts = (req, res, next) => {
   const { platform, limit = 50, offset = 0 } = req.query;
+  const parsedLimit = parseInt(limit, 10);
+  const safeLimit = Math.min(Math.max(Number.isNaN(parsedLimit) ? 50 : parsedLimit, 1), 200);
+  const parsedOffset = parseInt(offset, 10);
+  const safeOffset = Math.max(Number.isNaN(parsedOffset) ? 0 : parsedOffset, 0);
 
   let sql = `
     SELECT ut.*, u.username
@@ -638,7 +646,7 @@ exports.getAllActiveTimeouts = (req, res, next) => {
   }
 
   sql += ' ORDER BY ut.created_at DESC LIMIT ? OFFSET ?';
-  params.push(parseInt(limit), parseInt(offset));
+  params.push(safeLimit, safeOffset);
 
   db.all(sql, params, (err, timeouts) => {
     if (err) return next({ status: 500, message: 'Database error', details: err });
@@ -659,8 +667,8 @@ exports.getAllActiveTimeouts = (req, res, next) => {
         })),
         total: timeouts.length,
         pagination: {
-          limit: parseInt(limit),
-          offset: parseInt(offset)
+          limit: safeLimit,
+          offset: safeOffset
         }
       },
       message: 'Active timeouts retrieved'
