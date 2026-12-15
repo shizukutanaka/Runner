@@ -18,16 +18,29 @@ const dbGet = (sql, params = []) => new Promise((resolve, reject) => {
   });
 });
 
+const dbAll = (sql, params = []) => new Promise((resolve, reject) => {
+  db.all(sql, params, (err, rows) => {
+    if (err) reject(err);
+    else resolve(rows);
+  });
+});
+
 const waitForSchema = async () => {
   const deadline = Date.now() + 55000;
   while (Date.now() < deadline) {
     const row = await dbGet(
       `SELECT COUNT(*) AS count FROM sqlite_master
        WHERE type = 'table' AND name IN (
-         'users', 'user_timeouts', 'user_timeout_history', 'comment_visibility_history'
+         'users', 'user_timeouts', 'user_timeout_history', 'comment_visibility_history',
+         'comments', 'audit_logs'
        )`
     );
-    if (row.count === 4) return;
+    if (row.count !== 6) {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      continue;
+    }
+    const commentColumns = await dbAll('PRAGMA table_info(comments)');
+    if (commentColumns.some((column) => column.name === 'moderation_score')) return;
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
   throw new Error('Timed out waiting for runner parseInt test schema');
@@ -68,6 +81,14 @@ describe('runner pagination parseInt guards', () => {
          (comment_id, moderator_id, action, old_visibility, new_visibility, reason, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?)`,
         [commentId, 'parseint-guard-moderator', 'set', 'public', 'moderators', `comment-${index}`, createdAt]
+      );
+      await dbRun(
+        `INSERT INTO comments (id, platform, user, content, timestamp, status)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [
+          `parseint-activity-comment-${process.pid}-${index}`,
+          'youtube', userId, `activity-${index}`, createdAt, 'visible'
+        ]
       );
     }
   }, 60000);
@@ -125,6 +146,39 @@ describe('runner pagination parseInt guards', () => {
       expect(res.status).toBe(200);
       expect(res.body.data.timeouts).toHaveLength(expectedRows);
       expect(res.body.data.pagination).toEqual({ limit: expectedLimit, offset: expectedOffset });
+    });
+  });
+
+  describe('GET /api/users/:id/channel-activity', () => {
+    it('keeps valid limit/offset unchanged', async () => {
+      const res = await auth(request(app).get(`/api/users/${userId}/channel-activity?limit=2&offset=1`));
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.recentComments).toHaveLength(2);
+      expect(res.body.data.pagination).toEqual({ limit: 2, offset: 1, hasMore: true });
+    });
+
+    it.each([
+      ['negative values', 'limit=-5&offset=-3', 1, 0, 1, true],
+      ['NaN-producing strings', 'limit=abc&offset=xyz', 50, 0, 3, false],
+      ['an oversized limit', 'limit=999999&offset=0', 200, 0, 3, false]
+    ])('clamps %s instead of passing raw parseInt results to SQLite', async (
+      label,
+      query,
+      expectedLimit,
+      expectedOffset,
+      expectedRows,
+      expectedHasMore
+    ) => {
+      const res = await auth(request(app).get(`/api/users/${userId}/channel-activity?${query}`));
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.recentComments).toHaveLength(expectedRows);
+      expect(res.body.data.pagination).toEqual({
+        limit: expectedLimit,
+        offset: expectedOffset,
+        hasMore: expectedHasMore
+      });
     });
   });
 
