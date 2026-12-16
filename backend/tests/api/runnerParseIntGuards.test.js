@@ -46,13 +46,15 @@ const waitForSchema = async () => {
   throw new Error('Timed out waiting for runner parseInt test schema');
 };
 
-describe('runner pagination parseInt guards', () => {
+describe('runner pagination numeric guards', () => {
   const moderatorToken = generateToken({ id: 'parseint-guard-moderator', role: 'moderator' });
+  const adminToken = generateToken({ id: 'parseint-guard-admin', role: 'admin' });
   const userId = `parseint-user-${process.pid}`;
   const platform = `parseint-platform-${process.pid}`;
   const commentId = randomUUID();
 
   const auth = (req) => req.set('Authorization', `Bearer ${moderatorToken}`);
+  const adminAuth = (req) => req.set('Authorization', `Bearer ${adminToken}`);
 
   beforeAll(async () => {
     await waitForSchema();
@@ -111,8 +113,17 @@ describe('runner pagination parseInt guards', () => {
     it.each([
       ['negative values', 'limit=-5&offset=-3', 1, 0, 1],
       ['NaN-producing strings', 'limit=abc&offset=xyz', 20, 0, 3],
-      ['an oversized limit', 'limit=999999&offset=0', 200, 0, 3]
-    ])('clamps %s instead of passing raw parseInt results to SQLite', async (
+      ['an oversized limit', 'limit=999999&offset=0', 200, 0, 3],
+      ['decimal values', 'limit=2.9&offset=1.9', 2, 1, 2],
+      ['non-finite exponent notation', 'limit=1e999&offset=1e999', 20, 0, 3],
+      [
+        'a finite offset beyond SQLite integer range',
+        'limit=100000000000000000000&offset=100000000000000000000',
+        200,
+        1e20,
+        0
+      ]
+    ])('normalizes %s under the unified pagination contract', async (
       label,
       query,
       expectedLimit,
@@ -139,8 +150,17 @@ describe('runner pagination parseInt guards', () => {
     it.each([
       ['negative values', 'limit=-5&offset=-3', 1, 0, 1],
       ['NaN-producing strings', 'limit=abc&offset=xyz', 50, 0, 3],
-      ['an oversized limit', 'limit=999999&offset=0', 200, 0, 3]
-    ])('clamps %s instead of passing raw parseInt results to SQLite', async (
+      ['an oversized limit', 'limit=999999&offset=0', 200, 0, 3],
+      ['decimal values', 'limit=2.9&offset=1.9', 2, 1, 2],
+      ['non-finite exponent notation', 'limit=1e999&offset=1e999', 50, 0, 3],
+      [
+        'a finite offset beyond SQLite integer range',
+        'limit=100000000000000000000&offset=100000000000000000000',
+        200,
+        1e20,
+        0
+      ]
+    ])('normalizes %s under the unified pagination contract', async (
       label,
       query,
       expectedLimit,
@@ -167,8 +187,18 @@ describe('runner pagination parseInt guards', () => {
     it.each([
       ['negative values', 'limit=-5&offset=-3', 1, 0, 1, true],
       ['NaN-producing strings', 'limit=abc&offset=xyz', 50, 0, 3, false],
-      ['an oversized limit', 'limit=999999&offset=0', 200, 0, 3, false]
-    ])('clamps %s instead of passing raw parseInt results to SQLite', async (
+      ['an oversized limit', 'limit=999999&offset=0', 200, 0, 3, false],
+      ['decimal values', 'limit=2.9&offset=1.9', 2, 1, 2, true],
+      ['non-finite exponent notation', 'limit=1e999&offset=1e999', 50, 0, 3, false],
+      [
+        'a finite offset beyond SQLite integer range',
+        'limit=100000000000000000000&offset=100000000000000000000',
+        200,
+        1e20,
+        0,
+        false
+      ]
+    ])('normalizes %s under the unified pagination contract', async (
       label,
       query,
       expectedLimit,
@@ -203,8 +233,17 @@ describe('runner pagination parseInt guards', () => {
       ['negative values', 'limit=-5&offset=-3', 1, 0, 1],
       ['NaN-producing strings', 'limit=abc&offset=xyz', 50, 0, 3],
       ['an oversized limit', 'limit=999999&offset=0', 200, 0, 3],
-      ['a zero limit', 'limit=0&offset=0', 1, 0, 1]
-    ])('clamps %s to the same contract as the fixed user history endpoints', async (
+      ['a zero limit', 'limit=0&offset=0', 1, 0, 1],
+      ['decimal values', 'limit=2.9&offset=1.9', 2, 1, 2],
+      ['non-finite exponent notation', 'limit=1e999&offset=1e999', 50, 0, 3],
+      [
+        'a finite offset beyond SQLite integer range',
+        'limit=100000000000000000000&offset=100000000000000000000',
+        200,
+        1e20,
+        0
+      ]
+    ])('normalizes %s under the unified pagination contract', async (
       label,
       query,
       expectedLimit,
@@ -217,6 +256,21 @@ describe('runner pagination parseInt guards', () => {
       expect(res.body.data.users).toHaveLength(expectedRows);
       expect(res.body.data.pagination.limit).toBe(expectedLimit);
       expect(res.body.data.pagination.offset).toBe(expectedOffset);
+    });
+  });
+
+  describe('PUT /api/users/:id duration validation', () => {
+    it.each([
+      ['zero', 0],
+      ['a fractional duration', 1.5],
+      ['an unsafe integer', 9007199254740992],
+      ['a safe integer beyond the valid Date range', Number.MAX_SAFE_INTEGER]
+    ])('rejects %s with 400 instead of reaching Date arithmetic', async (label, duration) => {
+      const res = await adminAuth(
+        request(app).put(`/api/users/${userId}`).send({ action: 'mute', duration, reason: 'numeric probe' })
+      );
+
+      expect(res.status).toBe(400);
     });
   });
 

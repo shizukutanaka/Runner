@@ -51,14 +51,30 @@ const validateId = (id) => {
   }
 };
 
+const MAX_SAFE_SQLITE_OFFSET = Number.MAX_SAFE_INTEGER;
+const MAX_DATE_TIMESTAMP_MS = 8640000000000000;
+
+const normalizePaginationInteger = (value, defaultValue, min, max = Number.MAX_VALUE) => {
+  if (
+    (typeof value !== 'string' && typeof value !== 'number') ||
+    (typeof value === 'string' && value.trim() === '')
+  ) {
+    return defaultValue;
+  }
+  const numericValue = Number(value);
+  if (!Number.isFinite(numericValue)) {
+    return defaultValue;
+  }
+  return Math.min(Math.max(Math.trunc(numericValue), min), max);
+};
+
 // プラットフォームユーザー一覧取得（検索・フィルタ・ページネーション対応）
 exports.listUsers = asyncHandler(async (req, res) => {
   const { platform, status, search, limit = 50, offset = 0 } = req.query;
 
-  const parsedLimit = parseInt(limit, 10);
-  const safeLimit = Math.min(Math.max(Number.isNaN(parsedLimit) ? 50 : parsedLimit, 1), 200);
-  const parsedOffset = parseInt(offset, 10);
-  const safeOffset = Math.max(Number.isNaN(parsedOffset) ? 0 : parsedOffset, 0);
+  const safeLimit = normalizePaginationInteger(limit, 50, 1, 200);
+  const safeOffset = normalizePaginationInteger(offset, 0, 0);
+  const sqliteOffset = Math.min(safeOffset, MAX_SAFE_SQLITE_OFFSET);
 
   const conditions = [];
   const params = [];
@@ -81,7 +97,7 @@ exports.listUsers = asyncHandler(async (req, res) => {
   const rows = await dbAll(
     `SELECT id, platform, username, status, warning_count, ban_until, mute_until
      FROM users ${whereClause} ORDER BY username ASC LIMIT ? OFFSET ?`,
-    [...params, safeLimit, safeOffset]
+    [...params, safeLimit, sqliteOffset]
   );
 
   const totalRow = await dbGet(`SELECT COUNT(*) as cnt FROM users ${whereClause}`, params);
@@ -123,8 +139,20 @@ exports.updateUser = (req, res, next) => {
   let status = action;
   let banUntil = null;
   let muteUntil = null;
-  if (action === 'ban') banUntil = new Date(Date.now() + (duration || 3600) * 1000).toISOString();
-  if (action === 'mute') muteUntil = new Date(Date.now() + (duration || 300) * 1000).toISOString();
+  const isTimedAction = action === 'ban' || action === 'mute';
+  const durationSeconds = duration || (action === 'ban' ? 3600 : 300);
+  const moderationEndsAt = isTimedAction ? Date.now() + durationSeconds * 1000 : null;
+  const invalidModerationEnd =
+    !Number.isFinite(moderationEndsAt) || moderationEndsAt > MAX_DATE_TIMESTAMP_MS;
+  if (isTimedAction && invalidModerationEnd) {
+    return next({
+      status: 400,
+      message: 'Invalid duration',
+      details: [{ message: 'duration exceeds the valid Date range' }]
+    });
+  }
+  if (action === 'ban') banUntil = new Date(moderationEndsAt).toISOString();
+  if (action === 'mute') muteUntil = new Date(moderationEndsAt).toISOString();
   const sql = 'UPDATE users SET status = ?, ban_until = ?, mute_until = ? WHERE id = ?';
   db.run(sql, [status, banUntil, muteUntil, id], function(err) {
     if (err) return next({ status: 500, message: 'Database error', details: err });
@@ -585,10 +613,9 @@ exports.getUserTimeoutHistory = (req, res, next) => {
   const { id } = req.params;
   const { limit = 20, offset = 0 } = req.query;
   validateId(id);
-  const parsedLimit = parseInt(limit, 10);
-  const safeLimit = Math.min(Math.max(Number.isNaN(parsedLimit) ? 20 : parsedLimit, 1), 200);
-  const parsedOffset = parseInt(offset, 10);
-  const safeOffset = Math.max(Number.isNaN(parsedOffset) ? 0 : parsedOffset, 0);
+  const safeLimit = normalizePaginationInteger(limit, 20, 1, 200);
+  const safeOffset = normalizePaginationInteger(offset, 0, 0);
+  const sqliteOffset = Math.min(safeOffset, MAX_SAFE_SQLITE_OFFSET);
 
   const sql = `
     SELECT * FROM user_timeout_history
@@ -597,7 +624,7 @@ exports.getUserTimeoutHistory = (req, res, next) => {
     LIMIT ? OFFSET ?
   `;
 
-  db.all(sql, [id, safeLimit, safeOffset], (err, history) => {
+  db.all(sql, [id, safeLimit, sqliteOffset], (err, history) => {
     if (err) return next({ status: 500, message: 'Database error', details: err });
 
     res.json({
@@ -629,10 +656,9 @@ exports.getUserTimeoutHistory = (req, res, next) => {
 // 全ユーザーのアクティブタイムアウト取得
 exports.getAllActiveTimeouts = (req, res, next) => {
   const { platform, limit = 50, offset = 0 } = req.query;
-  const parsedLimit = parseInt(limit, 10);
-  const safeLimit = Math.min(Math.max(Number.isNaN(parsedLimit) ? 50 : parsedLimit, 1), 200);
-  const parsedOffset = parseInt(offset, 10);
-  const safeOffset = Math.max(Number.isNaN(parsedOffset) ? 0 : parsedOffset, 0);
+  const safeLimit = normalizePaginationInteger(limit, 50, 1, 200);
+  const safeOffset = normalizePaginationInteger(offset, 0, 0);
+  const sqliteOffset = Math.min(safeOffset, MAX_SAFE_SQLITE_OFFSET);
 
   let sql = `
     SELECT ut.*, u.username
@@ -648,7 +674,7 @@ exports.getAllActiveTimeouts = (req, res, next) => {
   }
 
   sql += ' ORDER BY ut.created_at DESC LIMIT ? OFFSET ?';
-  params.push(safeLimit, safeOffset);
+  params.push(safeLimit, sqliteOffset);
 
   db.all(sql, params, (err, timeouts) => {
     if (err) return next({ status: 500, message: 'Database error', details: err });
@@ -721,10 +747,9 @@ exports.getUserChannelActivity = (req, res, next) => {
   const { id } = req.params;
   const { limit = 50, offset = 0 } = req.query;
   validateId(id);
-  const parsedLimit = parseInt(limit, 10);
-  const safeLimit = Math.min(Math.max(Number.isNaN(parsedLimit) ? 50 : parsedLimit, 1), 200);
-  const parsedOffset = parseInt(offset, 10);
-  const safeOffset = Math.max(Number.isNaN(parsedOffset) ? 0 : parsedOffset, 0);
+  const safeLimit = normalizePaginationInteger(limit, 50, 1, 200);
+  const safeOffset = normalizePaginationInteger(offset, 0, 0);
+  const sqliteOffset = Math.min(safeOffset, MAX_SAFE_SQLITE_OFFSET);
 
   try {
     // ユーザーの基本情報を取得
@@ -747,7 +772,7 @@ exports.getUserChannelActivity = (req, res, next) => {
         LIMIT ? OFFSET ?
       `;
 
-      db.all(commentQuery, [id, safeLimit, safeOffset], (commentErr, commentRows) => {
+      db.all(commentQuery, [id, safeLimit, sqliteOffset], (commentErr, commentRows) => {
         if (commentErr) return next({ status: 500, message: 'Failed to fetch comments', details: commentErr });
 
         // モデレーション履歴を取得。
