@@ -111,6 +111,20 @@ const toBoolean = (value) => value === 1 || value === true || value === '1';
  */
 const toIntegerBoolean = (value) => (value ? 1 : 0);
 
+const normalizePaginationInteger = (value, defaultValue, min, max = Number.MAX_VALUE) => {
+  if (
+    (typeof value !== 'string' && typeof value !== 'number') ||
+    (typeof value === 'string' && value.trim() === '')
+  ) {
+    return defaultValue;
+  }
+  const numericValue = Number(value);
+  if (!Number.isFinite(numericValue)) {
+    return defaultValue;
+  }
+  return Math.min(Math.max(Math.trunc(numericValue), min), max);
+};
+
 const normalizeText = (value) => {
   if (typeof value !== 'string') {
     return value;
@@ -1516,6 +1530,8 @@ const batchUpdateCommentVisibility = asyncHandler(async (req, res) => {
 const getCommentVisibilityHistory = asyncHandler(async (req, res) => {
   const { id } = req.params;
   const { limit = 50, offset = 0 } = req.query;
+  const safeLimit = normalizePaginationInteger(limit, 50, 1, 200);
+  const safeOffset = normalizePaginationInteger(offset, 0, 0);
 
   try {
     const history = await dbAll(`
@@ -1531,7 +1547,7 @@ const getCommentVisibilityHistory = asyncHandler(async (req, res) => {
       WHERE comment_id = ?
       ORDER BY created_at DESC
       LIMIT ? OFFSET ?
-    `, [id, parseInt(limit), parseInt(offset)]);
+    `, [id, safeLimit, safeOffset]);
 
     const formattedHistory = history.map((record) => ({
       moderatorId: record.moderator_id,
@@ -1548,8 +1564,8 @@ const getCommentVisibilityHistory = asyncHandler(async (req, res) => {
       data: {
         history: formattedHistory,
         pagination: {
-          limit: parseInt(limit),
-          offset: parseInt(offset),
+          limit: safeLimit,
+          offset: safeOffset,
           total: formattedHistory.length
         }
       },
