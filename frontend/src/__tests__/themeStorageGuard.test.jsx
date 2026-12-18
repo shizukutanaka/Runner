@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { ThemeProvider, useThemeMode } from '../ThemeContext';
+import { useTheme } from '@mui/material/styles';
 
 const jsonKeyCases = [
   ['themeColors', { primary: '#0065FF', secondary: '#8F73FF' }],
@@ -100,6 +101,11 @@ function Probe() {
   return <div data-testid="probe">{`${theme.mode}:${theme.colors.primary}`}</div>;
 }
 
+function MuiThemeProbe() {
+  const muiTheme = useTheme();
+  return <div data-testid="mui-theme-probe">{`${muiTheme.palette.mode}:${muiTheme.palette.secondary.main}`}</div>;
+}
+
 function renderProvider() {
   return render(
     <ThemeProvider>
@@ -140,6 +146,19 @@ describe('ThemeProvider の保存値ガード', () => {
 
     expect(screen.getByTestId('probe')).toHaveTextContent('light:#0065FF');
     expect(localStorage.setItem).toHaveBeenCalledWith('themeMode', 'light');
+  });
+
+  it('正常な保存値 themeMode dark でもテーマを構築できる', () => {
+    mockStoredValues({ themeMode: 'dark' });
+
+    render(
+      <ThemeProvider>
+        <MuiThemeProbe />
+      </ThemeProvider>
+    );
+
+    expect(screen.getByTestId('mui-theme-probe').textContent).toMatch(/^dark:#[0-9A-Fa-f]{6}$/);
+    expect(localStorage.setItem).not.toHaveBeenCalled();
   });
 
   it('localStorage の読み取り自体に失敗しても既定値で初期化する', () => {

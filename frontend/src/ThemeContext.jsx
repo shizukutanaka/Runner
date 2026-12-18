@@ -376,7 +376,7 @@ export function ThemeProvider({ children }) {
           contrastText: colors.text.inverse,
         },
         secondary: {
-          main: colors.accent.purple,
+          main: colors.accent?.purple ?? colors.discovery.bold,
           dark: colors.discovery.bold,
           light: colors.discovery.subtle,
           contrastText: colors.text.inverse,
