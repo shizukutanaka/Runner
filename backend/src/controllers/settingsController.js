@@ -961,8 +961,12 @@ exports.setUICustomization = (req, res, next) => {
 
 // 設定エクスポート
 exports.exportSettings = (req, res, next) => {
-  const { userId } = req.params;
+  const userId = req.user?.id;
   const { format = 'json', includeSensitive = false } = req.query;
+
+  if (!userId) {
+    return next({ status: 401, message: 'Authentication required' });
+  }
   
   // サポートされているエクスポート形式
   const validFormats = ['json', 'yaml', 'toml'];

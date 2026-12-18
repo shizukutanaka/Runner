@@ -582,6 +582,80 @@ describe('Settings API', () => {
       expect(res.body.data.settings).toBeDefined();
     });
 
+    it('正常系: import → export → import は認証した利用者本人の設定で閉じる', async () => {
+      const roundtripUserId = '77777777-7777-4777-8777-777777777777';
+      const roundtripAuth = () => createAuthHeader({ id: roundtripUserId, role: 'admin' });
+      const portableSettings = {
+        theme: 'dark',
+        commentMaxLength: 321,
+        pinLimit: 7,
+        notifications: { enabled: false, email: true },
+        apiKeys: {
+          '0123456789abcdef': {
+            name: 'roundtrip-key',
+            permissions: ['read'],
+            createdAt: '2026-01-02T03:04:05.000Z',
+            lastUsed: null,
+            expiresAt: null,
+            isActive: true
+          }
+        },
+        roundtripMarker: 'export-self-roundtrip'
+      };
+
+      await request(app)
+        .post('/api/settings/import')
+        .send({ settings: portableSettings, merge: false })
+        .set(roundtripAuth())
+        .expect(200);
+
+      const firstExport = await request(app)
+        .get('/api/settings/export?includeSensitive=true')
+        .set(roundtripAuth())
+        .expect(200);
+
+      expect(firstExport.body.data.meta.userId).toBe(roundtripUserId);
+      const exportedSettings = firstExport.body.data.settings;
+      expect(exportedSettings.theme).toBe('dark');
+      expect(exportedSettings.commentMaxLength).toBe(321);
+      expect(exportedSettings.pinLimit).toBe(7);
+      expect(exportedSettings.roundtripMarker).toBe('export-self-roundtrip');
+      expect(exportedSettings.apiKeys['0123456789abcdef'].name).toBe('roundtrip-key');
+
+      await request(app)
+        .post('/api/settings/import')
+        .send({
+          settings: {
+            theme: 'light',
+            commentMaxLength: 100,
+            pinLimit: 1,
+            roundtripMarker: 'mutated'
+          },
+          merge: false
+        })
+        .set(roundtripAuth())
+        .expect(200);
+
+      await request(app)
+        .post('/api/settings/import')
+        .send({ settings: exportedSettings, merge: false })
+        .set(roundtripAuth())
+        .expect(200);
+
+      const secondExport = await request(app)
+        .get('/api/settings/export?includeSensitive=true')
+        .set(roundtripAuth())
+        .expect(200);
+
+      const withoutUpdatedAt = (settings) => {
+        const copy = { ...settings };
+        delete copy.updatedAt;
+        return copy;
+      };
+      expect(secondExport.body.data.meta.userId).toBe(roundtripUserId);
+      expect(withoutUpdatedAt(secondExport.body.data.settings)).toEqual(withoutUpdatedAt(exportedSettings));
+    });
+
     it('正常系: 機密情報含むエクスポート', async () => {
       const res = await request(app)
         .get('/api/settings/export?includeSensitive=true')
