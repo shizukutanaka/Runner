@@ -602,20 +602,100 @@ describe('Settings API', () => {
   });
 
   describe('POST /api/settings/import', () => {
-    it('正常系: 設定インポート', async () => {
+    const importUserId = '33333333-3333-4333-8333-333333333333';
+    const importAuth = () => createAuthHeader({ id: importUserId, role: 'admin' });
+    const dbGet = (sql, params = []) => new Promise((resolve, reject) => {
+      const db = require('../../src/db');
+      db.get(sql, params, (err, row) => (err ? reject(err) : resolve(row)));
+    });
+
+    it('正常系: 設定インポートは認証した利用者本人へ保存される', async () => {
       const importData = {
-        theme: 'light',
+        theme: 'dark',
+        commentMaxLength: 500,
+        pinLimit: 10,
         notifications: { enabled: true }
       };
 
       const res = await request(app)
         .post('/api/settings/import')
         .send({ settings: importData, merge: true })
-        .set(adminAuth())
+        .set(importAuth())
         .expect(200);
 
       expect(res.body.status).toBe(200);
       expect(res.body.data.imported).toBe(true);
+
+      const row = await dbGet(
+        'SELECT user_id, settings FROM user_settings WHERE user_id = ?',
+        [importUserId]
+      );
+      expect(row).toBeDefined();
+      const saved = JSON.parse(row.settings);
+      expect(saved.theme).toBe('dark');
+      expect(saved.commentMaxLength).toBe(500);
+      expect(saved.pinLimit).toBe(10);
+
+      const nullOwnerRow = await dbGet('SELECT user_id FROM user_settings WHERE user_id IS NULL');
+      expect(nullOwnerRow).toBeUndefined();
+    });
+
+    it('正常系: エクスポート形の設定を再インポートできる', async () => {
+      const roundtripUserId = '55555555-5555-4555-8555-555555555555';
+      const roundtripAuth = () => createAuthHeader({ id: roundtripUserId, role: 'admin' });
+      const { defaultSettings } = require('../../src/controllers/settingsController');
+      const exportedShape = JSON.parse(JSON.stringify(defaultSettings));
+
+      await request(app)
+        .post('/api/settings/import')
+        .send({ settings: exportedShape, merge: false })
+        .set(roundtripAuth())
+        .expect(200);
+
+      const row = await dbGet(
+        'SELECT settings FROM user_settings WHERE user_id = ?',
+        [roundtripUserId]
+      );
+      expect(row).toBeDefined();
+      expect(JSON.parse(row.settings).theme).toBe(exportedShape.theme);
+    });
+
+    it('異常系: 通常保存で不正な項目はインポートでも保存しない', async () => {
+      const invalidUserId = '44444444-4444-4444-8444-444444444444';
+      const invalidAuth = () => createAuthHeader({ id: invalidUserId, role: 'admin' });
+      const beforeNullRow = await dbGet('SELECT settings FROM user_settings WHERE user_id IS NULL');
+
+      await request(app)
+        .post('/api/settings/import')
+        .send({
+          settings: {
+            theme: 'not-a-real-theme',
+            commentMaxLength: -5,
+            pinLimit: 999999,
+            adminEmail: 'not-an-email'
+          },
+          merge: false
+        })
+        .set(invalidAuth())
+        .expect(400);
+
+      const invalidUserRow = await dbGet(
+        'SELECT user_id FROM user_settings WHERE user_id = ?',
+        [invalidUserId]
+      );
+      expect(invalidUserRow).toBeUndefined();
+
+      const afterNullRow = await dbGet('SELECT settings FROM user_settings WHERE user_id IS NULL');
+      expect(afterNullRow?.settings).toBe(beforeNullRow?.settings);
+    });
+
+    it('異常系: 未認証のインポートは拒否する', async () => {
+      const res = await request(app)
+        .post('/api/settings/import')
+        .send({ settings: { theme: 'light' }, merge: true })
+        .expect(401);
+
+      expect(res.body.error).toMatch(/token|required/i);
     });
 
     it('異常系: 設定データなし', async () => {

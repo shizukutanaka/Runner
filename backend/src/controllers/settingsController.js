@@ -1037,9 +1037,13 @@ exports.exportSettings = (req, res, next) => {
 
 // 設定インポート
 exports.importSettings = (req, res, next) => {
-  const { userId } = req.params;
+  const userId = req.user?.id;
   const { settings, merge = true } = req.body;
-  
+
+  if (!userId) {
+    return next({ status: 401, message: 'Authentication required' });
+  }
+
   if (!settings) {
     return next({ status: 400, message: 'インポートする設定を指定してください' });
   }

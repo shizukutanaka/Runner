@@ -1,6 +1,172 @@
 // Joiバリデーションスキーマ（settings API用）
 const Joi = require('joi');
 
+const hexColorSchema = Joi.string().pattern(/^#([A-Fa-f0-9]{6}|[A-Fa-f0-9]{3})$/);
+const translationLanguages = ['ja', 'en', 'zh', 'ko', 'es', 'fr', 'de', 'pt', 'ru', 'ar'];
+const translationTargetLanguageSchema = Joi.string().valid(...translationLanguages);
+const translationSourceLanguageSchema = Joi.string().valid('auto', ...translationLanguages);
+const timezoneSchema = Joi.string().max(50).custom((value, helpers) => {
+  try {
+    new Date().toLocaleString('en-US', { timeZone: value });
+    return value;
+  } catch (err) {
+    return helpers.error('any.invalid');
+  }
+});
+
+const importNotificationSettingsSchema = Joi.object({
+  enabled: Joi.boolean(),
+  email: Joi.boolean(),
+  push: Joi.boolean(),
+  sound: Joi.boolean(),
+  frequency: Joi.string().valid('real-time', 'hourly', 'daily', 'weekly'),
+  lastNotified: Joi.string().allow(null),
+  preferences: Joi.object({
+    mentions: Joi.boolean(),
+    replies: Joi.boolean(),
+    updates: Joi.boolean(),
+    newsletter: Joi.boolean()
+  }).unknown(true)
+}).unknown(true);
+
+const importDisplaySettingsSchema = Joi.object({
+  fontSize: Joi.string().valid('small', 'medium', 'large'),
+  density: Joi.string().valid('compact', 'normal', 'comfortable'),
+  theme: Joi.string().valid('light', 'dark', 'system'),
+  showAvatars: Joi.boolean(),
+  showImages: Joi.boolean(),
+  showVideos: Joi.boolean(),
+  showGifs: Joi.boolean(),
+  autoPlayMedia: Joi.boolean(),
+  reduceAnimations: Joi.boolean(),
+  highContrast: Joi.boolean()
+}).unknown(true);
+
+const importAutoTranslationSchema = Joi.object({
+  enabled: Joi.boolean(),
+  targetLanguage: translationTargetLanguageSchema,
+  sourceLanguage: translationSourceLanguageSchema,
+  provider: Joi.string().valid('google', 'azure', 'aws'),
+  usageLimitPerHour: Joi.number().integer().min(0).max(1000),
+  fallbackLanguages: Joi.array().items(translationTargetLanguageSchema).max(5),
+  notifyOnFailure: Joi.boolean(),
+  apiKeyConfigured: Joi.boolean(),
+  lastUsed: Joi.string().allow(null),
+  usageCount: Joi.number().integer().min(0),
+  errorCount: Joi.number().integer().min(0)
+}).unknown(true);
+
+const importAutoDeleteSchema = Joi.object({
+  enabled: Joi.boolean(),
+  hours: Joi.number().integer().min(0).max(8760),
+  lastCleanup: Joi.string().allow(null),
+  deletedCount: Joi.number().integer().min(0)
+}).unknown(true);
+
+const importAutoNGWordSchema = Joi.object({
+  enabled: Joi.boolean(),
+  threshold: Joi.number().min(0.1).max(1.0),
+  minOccurrences: Joi.number().integer().min(1),
+  excludedWords: Joi.array().items(Joi.string().max(50)),
+  lastProcessed: Joi.string().allow(null),
+  addedWords: Joi.array().items(Joi.string()),
+  processingCount: Joi.number().integer().min(0)
+}).unknown(true);
+
+const importAutoBackupSchema = Joi.object({
+  enabled: Joi.boolean(),
+  frequency: Joi.string().valid('daily', 'weekly', 'monthly'),
+  time: Joi.string().pattern(/^([01]?[0-9]|2[0-3]):[0-5][0-9]$/),
+  maxBackups: Joi.number().integer().min(1),
+  notifyOnSuccess: Joi.boolean(),
+  notifyOnFailure: Joi.boolean(),
+  lastBackup: Joi.string().allow(null)
+}).unknown(true);
+
+const importUserThemeSchema = Joi.object({
+  theme: Joi.string().valid('light', 'dark', 'system', 'custom'),
+  primaryColor: hexColorSchema,
+  secondaryColor: hexColorSchema,
+  customizations: Joi.object().unknown(true)
+}).unknown(true);
+
+const slowModePlatformSchema = Joi.object({
+  enabled: Joi.boolean(),
+  intervalSeconds: Joi.number().integer().min(0).max(300)
+}).unknown(true);
+
+const importSlowModeSchema = Joi.object({
+  enabled: Joi.boolean(),
+  intervalSeconds: Joi.number().integer().min(0).max(300),
+  platformSpecific: Joi.object({
+    youtube: slowModePlatformSchema,
+    twitch: slowModePlatformSchema
+  }).unknown(true)
+}).unknown(true);
+
+const importUICustomizationSchema = Joi.object({
+  primaryColor: hexColorSchema,
+  secondaryColor: hexColorSchema,
+  fontFamily: Joi.string().max(100),
+  borderRadius: Joi.number().min(0).max(64),
+  boxShadow: Joi.string().max(100),
+  animationSpeed: Joi.string().max(20),
+  customCSS: Joi.string().max(2000),
+  layout: Joi.object().unknown(true)
+}).unknown(true);
+
+const importSettingsObjectSchema = Joi.object({
+  theme: Joi.string().valid('light', 'dark', 'system'),
+  layout: Joi.string().valid('default', 'compact', 'spacious', 'custom'),
+  language: Joi.string().lowercase().valid('en', 'ja'),
+  default_language: Joi.string().lowercase().valid('en', 'ja'),
+  timezone: timezoneSchema,
+  adminEmail: Joi.alternatives().try(
+    Joi.string().email(),
+    Joi.string().pattern(/^[^@\s]+@localhost$/)
+  ),
+  bannedWords: Joi.array().items(Joi.string()),
+  thresholds: Joi.object({
+    spam: Joi.number().min(0).max(1),
+    offensive: Joi.number().min(0).max(1)
+  }).unknown(true),
+  notifications: importNotificationSettingsSchema,
+  display: importDisplaySettingsSchema,
+  autoTranslation: importAutoTranslationSchema,
+  autoDelete: importAutoDeleteSchema,
+  autoDeleteTime: Joi.number().integer().min(0).max(8760),
+  autoNGWord: importAutoNGWordSchema,
+  commentMaxLength: Joi.number().integer().min(1).max(10000),
+  pinLimit: Joi.number().integer().min(1).max(100),
+  autoBackup: importAutoBackupSchema,
+  userTheme: importUserThemeSchema,
+  slowMode: importSlowModeSchema,
+  apiKeys: Joi.array(),
+  externalIntegrations: Joi.object().unknown(true),
+  uiCustomization: importUICustomizationSchema,
+  uiCustomizations: importUICustomizationSchema,
+  individualAIThresholds: Joi.object().unknown(true),
+  banHistory: Joi.object().unknown(true),
+  userMuteSettings: Joi.object().unknown(true),
+  userCommentColors: Joi.object().unknown(true),
+  moderation: Joi.object({
+    commentMaxLength: Joi.number().integer().min(1).max(10000),
+    pinLimit: Joi.number().integer().min(1).max(100),
+    autoDeleteTime: Joi.number().integer().min(0).max(8760),
+    autoTranslation: importAutoTranslationSchema,
+    autoNGWord: importAutoNGWordSchema
+  }).unknown(true),
+  ui: Joi.object({
+    theme: Joi.string().valid('light', 'dark', 'system', 'custom'),
+    primaryColor: hexColorSchema,
+    secondaryColor: hexColorSchema
+  }).unknown(true),
+  ai: Joi.object().unknown(true),
+  security: Joi.object().unknown(true),
+  createdAt: Joi.string(),
+  updatedAt: Joi.string()
+}).unknown(true);
+
 exports.userIdParam = Joi.object({
   userId: Joi.string().uuid().required()
 });
@@ -96,7 +262,7 @@ exports.exportSettings = Joi.object({
 });
 
 exports.importSettings = Joi.object({
-  settings: Joi.object().required(),
+  settings: importSettingsObjectSchema.required(),
   merge: Joi.boolean()
 });
 

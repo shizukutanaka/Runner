@@ -83,7 +83,7 @@ Enterprise-grade live streaming comment management platform that unifies YouTube
 - すべてリアルタイム処理（WebSocket経由で自動フィード）
 - O(1)メモリ効率のCircularBuffer実装
 - 入力検証によるDoS攻撃対策
-- テストによる品質保証（backendで80スイート・890件。`cd backend && npm test` で実行）
+- テストによる品質保証（backendで80スイート・893件。`cd backend && npm test` で実行）
 
 ### 統合分析ダッシュボード
 - **クロスプラットフォーム統計**: YouTubeとTwitchの統合メトリクス表示
