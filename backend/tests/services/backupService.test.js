@@ -30,12 +30,14 @@ describe('暗号化バックアップが検証可能であること', () => {
     await fs.rm(tempDir, { recursive: true, force: true });
   });
 
-  const writeFixtureArchive = async (manifest) => {
+  const writeFixtureArchive = async (
+    manifest,
+    dbBytes = Buffer.from('fixture database bytes')
+  ) => {
     const backupName = 'backup-fixture';
     const sourceDir = path.join(tempDir, backupName);
     await fs.mkdir(sourceDir, { recursive: true });
 
-    const dbBytes = Buffer.from('fixture database bytes');
     await fs.writeFile(path.join(sourceDir, 'database.db'), dbBytes);
 
     const checksum = crypto.createHash('sha256').update(dbBytes).digest('hex');
@@ -134,6 +136,52 @@ describe('暗号化バックアップが検証可能であること', () => {
       expect(result.success).toBe(true);
       expect(restoreDatabaseCalls).toHaveLength(1);
       expect(restoreDatabaseCalls[0]).toContain('backup-fixture');
+    } finally {
+      backupService.restoreDatabase = originalRestoreDatabase;
+      backupService.restoreConfiguration = originalRestoreConfiguration;
+      backupService.restoreUploadedFiles = originalRestoreUploadedFiles;
+    }
+  });
+
+  it('restoreFromBackup は checksum 不一致を理由に失敗し書き戻しへ進まない', async () => {
+    const originalBytes = Buffer.from('original database bytes');
+    const mutatedBytes = Buffer.from('mutated database bytes!');
+    const mismatchedManifest = {
+      timestamp: new Date().toISOString(),
+      files: [
+        {
+          path: 'database.db',
+          size: originalBytes.length,
+          mtime: new Date().toISOString(),
+          checksum: crypto.createHash('sha256').update(originalBytes).digest('hex')
+        }
+      ]
+    };
+    const archivePath = await writeFixtureArchive(mismatchedManifest, mutatedBytes);
+    const backupFile = path.basename(archivePath);
+
+    const verification = await backupService.verifyBackup(backupFile);
+    expect(verification.valid).toBe(false);
+
+    const calls = { database: 0, configuration: 0, uploadedFiles: 0 };
+    const originalRestoreDatabase = backupService.restoreDatabase;
+    const originalRestoreConfiguration = backupService.restoreConfiguration;
+    const originalRestoreUploadedFiles = backupService.restoreUploadedFiles;
+    backupService.restoreDatabase = async () => {
+      calls.database += 1;
+    };
+    backupService.restoreConfiguration = async () => {
+      calls.configuration += 1;
+    };
+    backupService.restoreUploadedFiles = async () => {
+      calls.uploadedFiles += 1;
+    };
+
+    try {
+      await expect(backupService.restoreFromBackup(backupFile)).rejects.toThrow(
+        'Backup checksum verification failed: checksum mismatch in database.db'
+      );
+      expect(calls).toEqual({ database: 0, configuration: 0, uploadedFiles: 0 });
     } finally {
       backupService.restoreDatabase = originalRestoreDatabase;
       backupService.restoreConfiguration = originalRestoreConfiguration;

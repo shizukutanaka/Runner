@@ -455,6 +455,14 @@ class BackupService {
       const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'));
       this.validateManifest(manifest, backupDir);
 
+      const checksumMismatches = await this.findChecksumMismatches(backupDir, manifest);
+      if (checksumMismatches.length > 0) {
+        const files = checksumMismatches.map((fileInfo) => fileInfo.path).join(', ');
+        throw new Error(
+          `Backup checksum verification failed: checksum mismatch in ${files}`
+        );
+      }
+
       logger.info('[BackupService] Backup manifest verified', {
         timestamp: manifest.timestamp,
         fileCount: manifest.files.length
@@ -599,6 +607,32 @@ class BackupService {
     });
   }
 
+  async findChecksumMismatches(backupDir, manifest) {
+    const manifestPath = path.join(backupDir, 'manifest.json');
+    const mismatches = [];
+
+    for (const fileInfo of manifest.files) {
+      const filePath = path.join(backupDir, fileInfo.path);
+      if (filePath !== manifestPath) {
+        const checksum = await this.calculateChecksum(filePath);
+        if (checksum !== fileInfo.checksum) {
+          logger.warn('[BackupService] Checksum mismatch', {
+            file: fileInfo.path,
+            expected: fileInfo.checksum,
+            actual: checksum
+          });
+          mismatches.push({
+            path: fileInfo.path,
+            expected: fileInfo.checksum,
+            actual: checksum
+          });
+        }
+      }
+    }
+
+    return mismatches;
+  }
+
   // Get backup list
   async getBackupList() {
     try {
@@ -656,21 +690,8 @@ class BackupService {
       this.validateManifest(manifest, backupDir);
 
       // Verify file checksums
-      let valid = true;
-      for (const fileInfo of manifest.files) {
-        const filePath = path.join(backupDir, fileInfo.path);
-        if (filePath !== manifestPath) {
-          const checksum = await this.calculateChecksum(filePath);
-          if (checksum !== fileInfo.checksum) {
-            logger.warn('[BackupService] Checksum mismatch', {
-              file: fileInfo.path,
-              expected: fileInfo.checksum,
-              actual: checksum
-            });
-            valid = false;
-          }
-        }
-      }
+      const mismatches = await this.findChecksumMismatches(backupDir, manifest);
+      const valid = mismatches.length === 0;
 
       // Clean up
       await fs.rm(tempDir, { recursive: true, force: true });
