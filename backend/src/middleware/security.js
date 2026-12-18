@@ -424,7 +424,42 @@ const validateOrigin = (req, res, next) => {
   next();
 };
 
+const MAX_INPUT_DEPTH = 100;
+
+const exceedsInputDepth = (root) => {
+  const stack = [{ value: root, depth: 1 }];
+
+  while (stack.length > 0) {
+    const { value, depth } = stack.pop();
+    if (!value || typeof value !== 'object') {
+      continue;
+    }
+
+    if (depth > MAX_INPUT_DEPTH) {
+      return true;
+    }
+
+    const children = Array.isArray(value) ? value : Object.values(value);
+    for (const child of children) {
+      if (child && typeof child === 'object') {
+        stack.push({ value: child, depth: depth + 1 });
+      }
+    }
+  }
+
+  return false;
+};
+
 const sanitizeInput = (req, res, next) => {
+  if ([req.body, req.query, req.params].some((part) => exceedsInputDepth(part))) {
+    logger.warn('[Security] Excessively deep input rejected', {
+      ip: req.ip,
+      path: req.originalUrl,
+      maxDepth: MAX_INPUT_DEPTH
+    });
+    return res.status(400).json({ error: 'Request structure too deep' });
+  }
+
   const sanitize = (value) => {
     if (typeof value === 'string') {
       const sanitized = xss(value.trim(), {

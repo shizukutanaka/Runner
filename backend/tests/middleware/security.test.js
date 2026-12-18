@@ -70,6 +70,23 @@ describe('Security Middleware', () => {
         .send({ content: '  trimmed content  ' })
         .expect(200, done);
     });
+
+    it('deeply nested input is rejected before recursive sanitization overflows the stack', async () => {
+      app.use(sanitizeInput);
+      app.post('/test', (req, res) => {
+        res.json({ success: true });
+      });
+
+      const depth = 5000;
+      const deeplyNestedJson = `${'['.repeat(depth)}"x"${']'.repeat(depth)}`;
+      const res = await request(app)
+        .post('/test')
+        .set('Content-Type', 'application/json')
+        .send(deeplyNestedJson);
+
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe('Request structure too deep');
+    });
   });
 
   describe('validateOrigin', () => {
