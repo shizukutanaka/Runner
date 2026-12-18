@@ -108,12 +108,152 @@ const importUICustomizationSchema = Joi.object({
   primaryColor: hexColorSchema,
   secondaryColor: hexColorSchema,
   fontFamily: Joi.string().max(100),
-  borderRadius: Joi.number().min(0).max(64),
-  boxShadow: Joi.string().max(100),
+  borderRadius: Joi.alternatives().try(
+    Joi.number().min(0).max(64),
+    Joi.object().unknown(true)
+  ),
+  boxShadow: Joi.alternatives().try(
+    Joi.string().max(100),
+    Joi.object().unknown(true)
+  ),
   animationSpeed: Joi.string().max(20),
-  customCSS: Joi.string().max(2000),
+  customCSS: Joi.string().max(2000).allow(''),
   layout: Joi.object().unknown(true)
 }).unknown(true);
+
+const importAdminEmailSchema = Joi.alternatives().try(
+  Joi.string().email(),
+  Joi.string().pattern(/^[^@\s]+@localhost$/)
+);
+
+const importApiKeySchema = Joi.object({
+  name: Joi.string().max(100),
+  permissions: Joi.array().items(Joi.string().valid('read', 'write', 'admin')),
+  createdAt: Joi.string(),
+  lastUsed: Joi.string().allow(null),
+  expiresAt: Joi.string().allow(null),
+  isActive: Joi.boolean(),
+  revokedAt: Joi.string()
+}).unknown(true);
+
+const importIntegrationSchema = Joi.object({
+  isConnected: Joi.boolean(),
+  connectedAt: Joi.string().allow(null),
+  lastSynced: Joi.string().allow(null),
+  credentials: Joi.object().unknown(true).allow(null),
+  settings: Joi.object().unknown(true)
+}).unknown(true);
+
+const importIndividualAIThresholdSchema = Joi.object({
+  commentId: Joi.string(),
+  threshold: Joi.number().min(0).max(1),
+  setBy: Joi.string(),
+  setAt: Joi.string(),
+  reason: Joi.string()
+}).unknown(true);
+
+const importBanRecordSchema = Joi.object({
+  targetUserId: Joi.string(),
+  reason: Joi.string().max(500),
+  duration: Joi.string().valid('1h', '6h', '12h', '1d', '3d', '7d', '30d', 'permanent'),
+  moderatorId: Joi.string(),
+  moderatorNotes: Joi.string().max(1000),
+  timestamp: Joi.string(),
+  status: Joi.string()
+}).unknown(true);
+
+const importMuteSettingsSchema = Joi.object({
+  targetUserId: Joi.string(),
+  duration: Joi.string().valid('5m', '15m', '30m', '1h', '6h', '12h', '1d', '3d'),
+  reason: Joi.string().max(500),
+  setBy: Joi.string(),
+  setAt: Joi.string(),
+  expiresAt: Joi.string()
+}).unknown(true);
+
+const importUserCommentColorSchema = Joi.object({
+  targetUserId: Joi.string(),
+  color: hexColorSchema,
+  applyTo: Joi.string().valid('all', 'youtube', 'twitch'),
+  setBy: Joi.string(),
+  setAt: Joi.string()
+}).unknown(true);
+
+const importAutoRestoreSchema = Joi.object({
+  enabled: Joi.boolean(),
+  restorePoints: Joi.number().integer().min(1).max(100),
+  frequency: Joi.string().valid('manual', 'hourly', 'daily', 'weekly'),
+  maxRestores: Joi.number().integer().min(1).max(50),
+  lastRestore: Joi.string().allow(null),
+  nextScheduled: Joi.string().allow(null),
+  restoreHistory: Joi.array(),
+  settings: Joi.object().unknown(true)
+}).unknown(true);
+
+const importAccessPermissionsSchema = Joi.object({
+  permissions: Joi.object({
+    read: Joi.array().items(Joi.string()),
+    write: Joi.array().items(Joi.string()),
+    admin: Joi.array().items(Joi.string())
+  }).unknown(true),
+  roles: Joi.array().items(Joi.string()),
+  restrictions: Joi.object().unknown(true),
+  auditLog: Joi.object().unknown(true)
+}).unknown(true);
+
+const importNotificationSettingsDetailSchema = Joi.object({
+  emailNotifications: Joi.object().unknown(true),
+  pushNotifications: Joi.object().unknown(true),
+  inAppNotifications: Joi.object().unknown(true),
+  webhookNotifications: Joi.object().unknown(true),
+  thresholds: Joi.object().unknown(true),
+  templates: Joi.object().unknown(true)
+}).unknown(true);
+
+const importUIThemeSettingsSchema = Joi.object({
+  themePresets: Joi.array().items(Joi.object().unknown(true)),
+  customThemes: Joi.array().items(Joi.object().unknown(true)),
+  defaultTheme: Joi.string().valid('light', 'dark', 'system', 'custom'),
+  allowCustomThemes: Joi.boolean(),
+  themeInheritance: Joi.object().unknown(true),
+  themeValidation: Joi.object().unknown(true),
+  previewSettings: Joi.object().unknown(true)
+}).unknown(true);
+
+const importAutoApplySchema = Joi.object({
+  enabled: Joi.boolean(),
+  triggers: Joi.array().items(Joi.string()),
+  conditions: Joi.object().unknown(true),
+  actions: Joi.array().items(Joi.string()),
+  priority: Joi.object().unknown(true),
+  conflictResolution: Joi.string(),
+  rollbackOnError: Joi.boolean(),
+  testMode: Joi.boolean(),
+  lastApplied: Joi.string().allow(null),
+  appliedCount: Joi.number().integer().min(0),
+  errorCount: Joi.number().integer().min(0)
+}).unknown(true);
+
+const importExpirationSettingsSchema = Joi.object({
+  settingsExpiration: Joi.object().unknown(true),
+  passwordExpiration: Joi.object().unknown(true),
+  sessionExpiration: Joi.object().unknown(true),
+  tokenExpiration: Joi.object().unknown(true),
+  cleanupSettings: Joi.object().unknown(true),
+  notifications: Joi.object().unknown(true)
+}).unknown(true);
+
+const importRestoreHistoryEntrySchema = Joi.object({
+  userId: Joi.string(),
+  restorePoint: Joi.string(),
+  categories: Joi.array().items(Joi.string()),
+  timestamp: Joi.string(),
+  status: Joi.string(),
+  progress: Joi.number().min(0).max(100),
+  results: Joi.object().unknown(true)
+}).unknown(true);
+
+const anySettingsKeyPattern = /^[\s\S]+$/;
 
 const importSettingsObjectSchema = Joi.object({
   theme: Joi.string().valid('light', 'dark', 'system'),
@@ -121,10 +261,10 @@ const importSettingsObjectSchema = Joi.object({
   language: Joi.string().lowercase().valid('en', 'ja'),
   default_language: Joi.string().lowercase().valid('en', 'ja'),
   timezone: timezoneSchema,
-  adminEmail: Joi.alternatives().try(
-    Joi.string().email(),
-    Joi.string().pattern(/^[^@\s]+@localhost$/)
-  ),
+  adminEmail: importAdminEmailSchema,
+  admin: Joi.object({
+    email: importAdminEmailSchema
+  }).unknown(true),
   bannedWords: Joi.array().items(Joi.string()),
   thresholds: Joi.object({
     spam: Joi.number().min(0).max(1),
@@ -139,16 +279,38 @@ const importSettingsObjectSchema = Joi.object({
   commentMaxLength: Joi.number().integer().min(1).max(10000),
   pinLimit: Joi.number().integer().min(1).max(100),
   autoBackup: importAutoBackupSchema,
+  backup: importAutoBackupSchema,
   userTheme: importUserThemeSchema,
   slowMode: importSlowModeSchema,
-  apiKeys: Joi.array(),
+  apiKeys: Joi.alternatives().try(
+    Joi.array(),
+    Joi.object().pattern(/^[\s\S]+$/, importApiKeySchema).unknown(true)
+  ),
   externalIntegrations: Joi.object().unknown(true),
+  integrations: Joi.object()
+    .pattern(/^(slack|discord|google|microsoft|github|twitter)$/, importIntegrationSchema)
+    .unknown(true),
   uiCustomization: importUICustomizationSchema,
   uiCustomizations: importUICustomizationSchema,
-  individualAIThresholds: Joi.object().unknown(true),
-  banHistory: Joi.object().unknown(true),
-  userMuteSettings: Joi.object().unknown(true),
-  userCommentColors: Joi.object().unknown(true),
+  individualAIThresholds: Joi.object()
+    .pattern(anySettingsKeyPattern, importIndividualAIThresholdSchema)
+    .unknown(true),
+  banHistory: Joi.object().pattern(anySettingsKeyPattern, importBanRecordSchema).unknown(true),
+  userMuteSettings: Joi.object()
+    .pattern(anySettingsKeyPattern, importMuteSettingsSchema)
+    .unknown(true),
+  userCommentColors: Joi.object()
+    .pattern(anySettingsKeyPattern, importUserCommentColorSchema)
+    .unknown(true),
+  autoRestore: importAutoRestoreSchema,
+  accessPermissions: importAccessPermissionsSchema,
+  notificationSettings: importNotificationSettingsDetailSchema,
+  uiThemeSettings: importUIThemeSettingsSchema,
+  autoApply: importAutoApplySchema,
+  expirationSettings: importExpirationSettingsSchema,
+  restoreHistory: Joi.object()
+    .pattern(anySettingsKeyPattern, importRestoreHistoryEntrySchema)
+    .unknown(true),
   moderation: Joi.object({
     commentMaxLength: Joi.number().integer().min(1).max(10000),
     pinLimit: Joi.number().integer().min(1).max(100),

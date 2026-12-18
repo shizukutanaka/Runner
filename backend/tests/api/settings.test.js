@@ -644,7 +644,42 @@ describe('Settings API', () => {
       const roundtripUserId = '55555555-5555-4555-8555-555555555555';
       const roundtripAuth = () => createAuthHeader({ id: roundtripUserId, role: 'admin' });
       const { defaultSettings } = require('../../src/controllers/settingsController');
-      const exportedShape = JSON.parse(JSON.stringify(defaultSettings));
+      const exportedShape = {
+        ...JSON.parse(JSON.stringify(defaultSettings)),
+        apiKeys: {
+          '0123456789abcdef': {
+            name: 'portable-key',
+            permissions: ['read'],
+            createdAt: new Date().toISOString(),
+            lastUsed: null,
+            expiresAt: null,
+            isActive: true
+          }
+        },
+        backup: {
+          enabled: true,
+          frequency: 'weekly',
+          time: '02:00',
+          maxBackups: 30
+        },
+        integrations: {
+          slack: {
+            isConnected: false,
+            connectedAt: null,
+            lastSynced: null,
+            credentials: null,
+            settings: {}
+          }
+        },
+        admin: { email: 'admin@example.com' },
+        uiCustomization: {
+          colors: { primary: '#2563eb' },
+          borderRadius: { sm: '0.25rem', md: '0.375rem' },
+          boxShadow: { sm: '0 1px 2px 0 rgb(0 0 0 / 0.05)' },
+          customCSS: '',
+          layout: { maxWidth: '1280px' }
+        }
+      };
 
       await request(app)
         .post('/api/settings/import')
@@ -657,7 +692,13 @@ describe('Settings API', () => {
         [roundtripUserId]
       );
       expect(row).toBeDefined();
-      expect(JSON.parse(row.settings).theme).toBe(exportedShape.theme);
+      const saved = JSON.parse(row.settings);
+      expect(saved.theme).toBe(exportedShape.theme);
+      expect(saved.apiKeys['0123456789abcdef'].permissions).toEqual(['read']);
+      expect(saved.backup.frequency).toBe('weekly');
+      expect(saved.integrations.slack.isConnected).toBe(false);
+      expect(saved.admin.email).toBe('admin@example.com');
+      expect(saved.uiCustomization.customCSS).toBe('');
     });
 
     it('異常系: 通常保存で不正な項目はインポートでも保存しない', async () => {
@@ -672,7 +713,10 @@ describe('Settings API', () => {
             theme: 'not-a-real-theme',
             commentMaxLength: -5,
             pinLimit: 999999,
-            adminEmail: 'not-an-email'
+            adminEmail: 'not-an-email',
+            individualAIThresholds: {
+              comment1: { threshold: 2 }
+            }
           },
           merge: false
         })
