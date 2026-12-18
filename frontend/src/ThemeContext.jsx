@@ -3,6 +3,61 @@ import { createTheme, ThemeProvider as MuiThemeProvider } from '@mui/material/st
 
 const ThemeContext = createContext();
 
+function readStorageItem(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStorageItem(key, value) {
+  try {
+    localStorage.setItem(key, value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function clearStoredSettings() {
+  try {
+    localStorage.clear();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function readJsonStorageSetting(key, defaultValue) {
+  const saved = readStorageItem(key);
+  if (saved == null) {
+    return defaultValue;
+  }
+
+  try {
+    const parsed = JSON.parse(saved);
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new TypeError('stored setting must be an object');
+    }
+    return parsed;
+  } catch {
+    writeStorageItem(key, JSON.stringify(defaultValue));
+    return defaultValue;
+  }
+}
+
+function readThemeMode() {
+  const saved = readStorageItem('themeMode');
+  if (saved === 'light' || saved === 'dark') {
+    return saved;
+  }
+  if (saved != null) {
+    writeStorageItem('themeMode', 'light');
+  }
+  return 'light';
+}
+
 export function useThemeMode() {
   return useContext(ThemeContext);
 }
@@ -158,73 +213,66 @@ export function ThemeProvider({ children }) {
 
   // 基本設定
   const [mode, setMode] = useState(() => {
-    const saved = localStorage.getItem('themeMode');
-    return saved || 'light';
+    return readThemeMode();
   });
 
   const [colors, setColors] = useState(() => {
-    const saved = localStorage.getItem('themeColors');
-    return saved ? JSON.parse(saved) : {
+    return readJsonStorageSetting('themeColors', {
       primary: atlassianColors.light.brand.default,
       secondary: atlassianColors.light.accent.purple
-    };
+    });
   });
 
   // レイアウト設定
   const [layout, setLayout] = useState(() => {
-    const saved = localStorage.getItem('layoutSettings');
-    return saved ? JSON.parse(saved) : {
+    return readJsonStorageSetting('layoutSettings', {
       sidebarWidth: 280,
       headerHeight: 64,
       footerHeight: 72,
       containerPadding: 24,
       maxWidth: '1200px',
       spacing: 'normal'
-    };
+    });
   });
 
 
   // アクセシビリティ設定
   const [accessibility, setAccessibility] = useState(() => {
-    const saved = localStorage.getItem('accessibilitySettings');
-    return saved ? JSON.parse(saved) : {
+    return readJsonStorageSetting('accessibilitySettings', {
       fontSize: 'medium',
       highContrast: false,
       reduceAnimations: false,
       focusVisible: true,
       screenReader: false,
       keyboardNavigation: true
-    };
+    });
   });
 
   // フォント設定
   const [fontSettings, setFontSettings] = useState(() => {
-    const saved = localStorage.getItem('fontSettings');
-    return saved ? JSON.parse(saved) : {
+    return readJsonStorageSetting('fontSettings', {
       fontFamily: 'system-ui, -apple-system, sans-serif',
       fontSize: 16,
       lineHeight: 1.5,
       letterSpacing: 0,
       fontWeight: 'normal'
-    };
+    });
   });
 
   // 拡大縮小設定
   const [zoomSettings, setZoomSettings] = useState(() => {
-    const saved = localStorage.getItem('zoomSettings');
-    return saved ? JSON.parse(saved) : {
+    return readJsonStorageSetting('zoomSettings', {
       zoomLevel: 100,
       minZoom: 50,
       maxZoom: 200,
       step: 10,
       rememberZoom: true
-    };
+    });
   });
 
   // ダークモード自動切替設定
   const [autoDarkMode, setAutoDarkMode] = useState(() => {
-    const saved = localStorage.getItem('autoDarkModeSettings');
-    return saved ? JSON.parse(saved) : {
+    return readJsonStorageSetting('autoDarkModeSettings', {
       enabled: false,
       schedule: {
         start: '22:00',
@@ -232,13 +280,12 @@ export function ThemeProvider({ children }) {
       },
       locationBased: false,
       systemPreference: true
-    };
+    });
   });
 
   // 通知バッジ設定
   const [notificationBadges, setNotificationBadges] = useState(() => {
-    const saved = localStorage.getItem('notificationBadgeSettings');
-    return saved ? JSON.parse(saved) : {
+    return readJsonStorageSetting('notificationBadgeSettings', {
       enabled: true,
       position: 'top-right',
       showCount: true,
@@ -248,38 +295,35 @@ export function ThemeProvider({ children }) {
         background: '#f44336',
         text: '#ffffff'
       }
-    };
+    });
   });
 
   // ヘルプ表示設定
   const [helpSettings, setHelpSettings] = useState(() => {
-    const saved = localStorage.getItem('helpSettings');
-    return saved ? JSON.parse(saved) : {
+    return readJsonStorageSetting('helpSettings', {
       showTooltips: true,
       showTutorials: true,
       showHints: true,
       helpPosition: 'bottom-right',
       autoShow: false,
       language: 'ja'
-    };
+    });
   });
 
   // 言語切替設定
   const [languageSettings, setLanguageSettings] = useState(() => {
-    const saved = localStorage.getItem('languageSettings');
-    return saved ? JSON.parse(saved) : {
+    return readJsonStorageSetting('languageSettings', {
       currentLanguage: 'ja',
       fallbackLanguage: 'en',
       autoDetect: true,
       savePreference: true,
       rtlSupport: false
-    };
+    });
   });
 
   // カスタムCSS設定
   const [customCSS, setCustomCSS] = useState(() => {
-    const saved = localStorage.getItem('customCSS');
-    return saved || '';
+    return readStorageItem('customCSS') || '';
   });
 
   const [isLoading, setIsLoading] = useState(false);
@@ -620,7 +664,7 @@ export function ThemeProvider({ children }) {
   // レイアウト保存
   const saveLayout = useCallback((newLayout) => {
     setLayout(newLayout);
-    localStorage.setItem('layoutSettings', JSON.stringify(newLayout));
+    writeStorageItem('layoutSettings', JSON.stringify(newLayout));
     syncToServer({ layout: newLayout });
   }, [syncToServer]);
 
@@ -628,21 +672,21 @@ export function ThemeProvider({ children }) {
   // アクセシビリティ設定
   const updateAccessibility = useCallback((newAccessibility) => {
     setAccessibility(newAccessibility);
-    localStorage.setItem('accessibilitySettings', JSON.stringify(newAccessibility));
+    writeStorageItem('accessibilitySettings', JSON.stringify(newAccessibility));
     syncToServer({ accessibility: newAccessibility });
   }, [syncToServer]);
 
   // フォント設定
   const updateFontSettings = useCallback((newFontSettings) => {
     setFontSettings(newFontSettings);
-    localStorage.setItem('fontSettings', JSON.stringify(newFontSettings));
+    writeStorageItem('fontSettings', JSON.stringify(newFontSettings));
     syncToServer({ fontSettings: newFontSettings });
   }, [syncToServer]);
 
   // 拡大縮小設定
   const updateZoomSettings = useCallback((newZoomSettings) => {
     setZoomSettings(newZoomSettings);
-    localStorage.setItem('zoomSettings', JSON.stringify(newZoomSettings));
+    writeStorageItem('zoomSettings', JSON.stringify(newZoomSettings));
     syncToServer({ zoomSettings: newZoomSettings });
 
     // 実際のズーム適用
@@ -652,35 +696,35 @@ export function ThemeProvider({ children }) {
   // ダークモード自動切替設定
   const updateAutoDarkMode = useCallback((newAutoDarkMode) => {
     setAutoDarkMode(newAutoDarkMode);
-    localStorage.setItem('autoDarkModeSettings', JSON.stringify(newAutoDarkMode));
+    writeStorageItem('autoDarkModeSettings', JSON.stringify(newAutoDarkMode));
     syncToServer({ autoDarkMode: newAutoDarkMode });
   }, [syncToServer]);
 
   // 通知バッジ設定
   const updateNotificationBadges = useCallback((newNotificationBadges) => {
     setNotificationBadges(newNotificationBadges);
-    localStorage.setItem('notificationBadgeSettings', JSON.stringify(newNotificationBadges));
+    writeStorageItem('notificationBadgeSettings', JSON.stringify(newNotificationBadges));
     syncToServer({ notificationBadges: newNotificationBadges });
   }, [syncToServer]);
 
   // ヘルプ表示設定
   const updateHelpSettings = useCallback((newHelpSettings) => {
     setHelpSettings(newHelpSettings);
-    localStorage.setItem('helpSettings', JSON.stringify(newHelpSettings));
+    writeStorageItem('helpSettings', JSON.stringify(newHelpSettings));
     syncToServer({ helpSettings: newHelpSettings });
   }, [syncToServer]);
 
   // 言語切替設定
   const updateLanguageSettings = useCallback((newLanguageSettings) => {
     setLanguageSettings(newLanguageSettings);
-    localStorage.setItem('languageSettings', JSON.stringify(newLanguageSettings));
+    writeStorageItem('languageSettings', JSON.stringify(newLanguageSettings));
     syncToServer({ languageSettings: newLanguageSettings });
   }, [syncToServer]);
 
   // カスタムCSS設定
   const updateCustomCSS = useCallback((newCustomCSS) => {
     setCustomCSS(newCustomCSS);
-    localStorage.setItem('customCSS', newCustomCSS);
+    writeStorageItem('customCSS', newCustomCSS);
     syncToServer({ customCSS: newCustomCSS });
 
     // 既存のCSSを削除して新しいCSSを適用
@@ -700,13 +744,13 @@ export function ThemeProvider({ children }) {
   const toggleTheme = useCallback(() => {
     const newMode = mode === 'light' ? 'dark' : 'light';
     setMode(newMode);
-    localStorage.setItem('themeMode', newMode);
+    writeStorageItem('themeMode', newMode);
     syncToServer({ mode: newMode });
   }, [mode, syncToServer]);
 
   const updateColors = useCallback((newColors) => {
     setColors(newColors);
-    localStorage.setItem('themeColors', JSON.stringify(newColors));
+    writeStorageItem('themeColors', JSON.stringify(newColors));
     syncToServer({ colors: newColors });
   }, [syncToServer]);
 
@@ -719,7 +763,7 @@ export function ThemeProvider({ children }) {
     updateColors,
     setMode: (newMode) => {
       setMode(newMode);
-      localStorage.setItem('themeMode', newMode);
+      writeStorageItem('themeMode', newMode);
       syncToServer({ mode: newMode });
     },
 
@@ -772,7 +816,7 @@ export function ThemeProvider({ children }) {
         maxWidth: '1200px',
         spacing: 'normal'
       });
-      localStorage.clear();
+      clearStoredSettings();
       syncToServer({
         mode: 'light',
         colors: { primary: atlassianColors.light.brand.default, secondary: atlassianColors.light.accent.purple },
