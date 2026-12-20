@@ -20,6 +20,7 @@
 
 const db = require('../db');
 const logger = require('../logger');
+const { normalizePaginationInteger } = require('../utils/pagination');
 
 const serializeNotification = (row) => ({
   id: row.id,
@@ -168,7 +169,7 @@ exports.getUserNotificationSettings = (req, res, next) => {
       desktopEnabled: Boolean(row.notification_desktop_enabled),
       emailEnabled: Boolean(row.notification_email_enabled),
       frequency: row.notification_frequency || 'immediate',
-      soundVolume: row.notification_sound_volume || 50,
+      soundVolume: row.notification_sound_volume ?? 50,
       keywords: row.notification_keywords ? JSON.parse(row.notification_keywords) : [],
       filters: row.notification_filters ? JSON.parse(row.notification_filters) : {}
     };
@@ -208,8 +209,11 @@ exports.getNotifications = (req, res, next) => {
   // 期限切れの通知は除外
   sql += ' AND (expires_at IS NULL OR expires_at > datetime("now"))';
 
+  const safeLimit = normalizePaginationInteger(limit, 50, 1, 200);
+  const safeOffset = normalizePaginationInteger(offset, 0, 0, Number.MAX_SAFE_INTEGER);
+
   sql += ' ORDER BY created_at DESC LIMIT ? OFFSET ?';
-  params.push(Number(limit), Number(offset));
+  params.push(safeLimit, safeOffset);
 
   db.all(sql, params, (err, rows) => {
     if (err) {
@@ -229,8 +233,8 @@ exports.getNotifications = (req, res, next) => {
           notifications,
           total: notifications.length,
           unread: 0,
-          limit: Number(limit),
-          offset: Number(offset)
+          limit: safeLimit,
+          offset: safeOffset
         });
       }
 
@@ -238,8 +242,8 @@ exports.getNotifications = (req, res, next) => {
         notifications,
         total: notifications.length,
         unread: row ? row.unread : 0,
-        limit: Number(limit),
-        offset: Number(offset)
+        limit: safeLimit,
+        offset: safeOffset
       });
     });
   });

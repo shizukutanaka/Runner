@@ -4,6 +4,7 @@ const validator = require('validator');
 const { logDataMod } = require('../services/advancedAuditLogService');
 const asyncHandler = require('../utils/asyncHandler');
 const logger = require('../logger');
+const { normalizePaginationInteger } = require('../utils/pagination');
 
 const dbGet = (sql, params = []) => new Promise((resolve, reject) => {
   db.get(sql, params, (err, row) => { if (err) reject(err); else resolve(row); });
@@ -53,20 +54,6 @@ const validateId = (id) => {
 
 const MAX_SAFE_SQLITE_OFFSET = Number.MAX_SAFE_INTEGER;
 const MAX_DATE_TIMESTAMP_MS = 8640000000000000;
-
-const normalizePaginationInteger = (value, defaultValue, min, max = Number.MAX_VALUE) => {
-  if (
-    (typeof value !== 'string' && typeof value !== 'number') ||
-    (typeof value === 'string' && value.trim() === '')
-  ) {
-    return defaultValue;
-  }
-  const numericValue = Number(value);
-  if (!Number.isFinite(numericValue)) {
-    return defaultValue;
-  }
-  return Math.min(Math.max(Math.trunc(numericValue), min), max);
-};
 
 // プラットフォームユーザー一覧取得（検索・フィルタ・ページネーション対応）
 exports.listUsers = asyncHandler(async (req, res) => {

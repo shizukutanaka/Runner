@@ -101,6 +101,27 @@ describe('保存した設定が実際に効くこと（E-39）', () => {
     expect(allowed.outcome).not.toBe('rate_limited');
   });
 
+  it('プラットフォーム別の部分更新が間隔を消さず、全体のスローモードが効き続ける', async () => {
+    const user = await freshUser();
+    const initial = await setSlowMode(user, { enabled: true, intervalSeconds: 300 });
+    expect(initial.status).toBe(200);
+
+    // 画面のYouTubeスイッチは intervalSeconds を伴わない {enabled:true} を送る。
+    // これを浅いマージで保存すると intervalSeconds が消え、checkSlowMode は
+    // 「間隔なし」と解釈して全体設定まで効かなくなる
+    const partial = await setSlowMode(user, {
+      enabled: true,
+      platformSpecific: { youtube: { enabled: true } }
+    });
+    expect(partial.status).toBe(200);
+    expect(partial.body.data.platformSpecific.youtube.intervalSeconds).toBe(30);
+
+    const first = await post(user);
+    expect(first.outcome).not.toBe('rate_limited');
+    const second = await post(user);
+    expect(second.outcome).toBe('rate_limited');
+  });
+
   it('範囲外の間隔は400で拒否される（保存してから壊れない）', async () => {
     const user = await freshUser();
     const tooLong = await setSlowMode(user, { enabled: true, intervalSeconds: 301 });

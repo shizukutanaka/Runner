@@ -6,6 +6,7 @@ const { asyncHandler } = require('../utils/asyncHandler');
 const { NotFoundError, Joi } = require('../utils/validation');
 const { authenticateToken, requireRole } = require('../middleware/auth');
 const youtubeIngestionService = require('../services/youtubeIngestionService');
+const { normalizePaginationInteger } = require('../utils/pagination');
 
 const dbAll = (sql, params = []) => new Promise((resolve, reject) => {
   db.all(sql, params, (err, rows) => (err ? reject(err) : resolve(rows || [])));
@@ -29,7 +30,7 @@ router.get('/channels/:channelId', asyncHandler(async (req, res) => {
 // channelId によるフィルタリングは行わず platform='youtube' の最新コメントを返す
 router.get('/channels/:channelId/comments', asyncHandler(async (req, res) => {
   const { channelId } = req.params;
-  const limit = Math.min(Number(req.query.limit) || 20, 200);
+  const limit = normalizePaginationInteger(req.query.limit, 20, 1, 200);
   logger.info('[YouTube] Comments fetch requested', { channelId, limit });
 
   const rows = await dbAll(

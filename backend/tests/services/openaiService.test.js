@@ -146,6 +146,25 @@ describe('OpenAI Service (Enhanced)', () => {
       expect(result.confidence).toBe(0.7);
     });
 
+    it('正常系: 0が有効値の score/confidence を別値に化けさせない', async () => {
+      mockOpenAI.chat.completions.create.mockResolvedValue(
+        mockCompletionResponse(JSON.stringify({
+          sentiment: 'negative',
+          score: 0,
+          intensity: 'very_negative',
+          confidence: 0,
+          language: 'ja',
+          emotions: ['anger'],
+          toxicity: 0
+        }))
+      );
+
+      const result = await openaiService.analyzeSentiment('zero-values-must-survive');
+
+      expect(result.score).toBe(0);
+      expect(result.confidence).toBe(0);
+    });
+
     it('異常系: OpenAI APIエラー時にエラーオブジェクトを返す', async () => {
       mockOpenAI.chat.completions.create.mockRejectedValue(new Error('API Error'));
 
