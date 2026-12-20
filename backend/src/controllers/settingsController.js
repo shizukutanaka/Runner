@@ -481,6 +481,15 @@ exports.manageApiKeys = (req, res, next) => {
     });
   }
   
+  const expirationTimestamp = expiresIn === undefined ? null : Date.now() + expiresIn * 1000;
+  const invalidExpiration = !Number.isFinite(expirationTimestamp) || expirationTimestamp > 8640000000000000;
+  if (expiresIn !== undefined && invalidExpiration) {
+    return next({
+      status: 400,
+      message: 'APIキーの有効期限が有効な日付の範囲を超えています'
+    });
+  }
+
   // アクションに応じた処理
   if (action === 'create') {
     // 新しいAPIキーを生成
@@ -491,7 +500,7 @@ exports.manageApiKeys = (req, res, next) => {
       permissions: permissions || ['read'],
       createdAt: new Date().toISOString(),
       lastUsed: null,
-      expiresAt: expiresIn ? new Date(Date.now() + expiresIn * 1000).toISOString() : null,
+      expiresAt: expiresIn === undefined ? null : new Date(expirationTimestamp).toISOString(),
       isActive: true
     };
     
@@ -532,7 +541,7 @@ exports.manageApiKeys = (req, res, next) => {
     // APIキーの権限を更新
     const updates = {};
     if (permissions) updates.permissions = permissions;
-    if (expiresIn) updates.expiresAt = new Date(Date.now() + expiresIn * 1000).toISOString();
+    if (expiresIn !== undefined) updates.expiresAt = new Date(expirationTimestamp).toISOString();
     
     updateNestedSetting(
       userId,
@@ -1211,7 +1220,7 @@ exports.setAutoDeleteTime = (req, res, next) => {
   const { userId } = req.params;
   const { hours } = req.body;
 
-  if (!hours || typeof hours !== 'number' || hours < 0 || hours > 8760) {
+  if (hours === undefined || typeof hours !== 'number' || hours < 0 || hours > 8760) {
     return next({
       status: 400,
       message: '自動削除時間は0から8760時間(1年)の範囲で指定してください'
@@ -2239,7 +2248,21 @@ const updateSlowModeSettings = asyncHandler(async (req, res, next) => {
 
     if (enabled !== undefined) settings.slowMode.enabled = enabled;
     if (intervalSeconds !== undefined) settings.slowMode.intervalSeconds = intervalSeconds;
-    if (platformSpecific !== undefined) settings.slowMode.platformSpecific = { ...settings.slowMode.platformSpecific, ...platformSpecific };
+    if (platformSpecific !== undefined) {
+      const currentPlatforms = settings.slowMode.platformSpecific || {};
+      const mergedPlatforms = { ...currentPlatforms };
+      for (const platform of ['youtube', 'twitch']) {
+        if (platformSpecific[platform] !== undefined) {
+          mergedPlatforms[platform] = {
+            enabled: false,
+            intervalSeconds: 30,
+            ...currentPlatforms[platform],
+            ...platformSpecific[platform]
+          };
+        }
+      }
+      settings.slowMode.platformSpecific = mergedPlatforms;
+    }
 
     settings.updatedAt = new Date().toISOString();
 

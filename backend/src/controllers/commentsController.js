@@ -8,6 +8,7 @@ const commentService = require('../services/commentService');
 const departureDetector = require('../services/silentDepartureDetector');
 const raidDetector = require('../services/raidDetector');
 const { asyncHandler } = require('../middleware/errorHandler');
+const { normalizePaginationInteger } = require('../utils/pagination');
 
 // HTTP経由のコメント作成/更新をWebSocketクライアントへブロードキャストする。
 // 従来はsocket.io側のinboundイベント(newComment等)からのみ配信されており、
@@ -110,20 +111,6 @@ const toBoolean = (value) => value === 1 || value === true || value === '1';
  * @returns {number} 0 or 1
  */
 const toIntegerBoolean = (value) => (value ? 1 : 0);
-
-const normalizePaginationInteger = (value, defaultValue, min, max = Number.MAX_VALUE) => {
-  if (
-    (typeof value !== 'string' && typeof value !== 'number') ||
-    (typeof value === 'string' && value.trim() === '')
-  ) {
-    return defaultValue;
-  }
-  const numericValue = Number(value);
-  if (!Number.isFinite(numericValue)) {
-    return defaultValue;
-  }
-  return Math.min(Math.max(Math.trunc(numericValue), min), max);
-};
 
 const normalizeText = (value) => {
   if (typeof value !== 'string') {

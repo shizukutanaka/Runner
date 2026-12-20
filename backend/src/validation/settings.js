@@ -329,6 +329,8 @@ const importSettingsObjectSchema = Joi.object({
   updatedAt: Joi.string()
 }).unknown(true);
 
+exports.updateSettings = importSettingsObjectSchema;
+
 exports.userIdParam = Joi.object({
   userId: Joi.string().uuid().required()
 });

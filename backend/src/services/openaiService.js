@@ -213,9 +213,9 @@ Respond with ONLY valid JSON in this exact format:
     const result = JSON.parse(completion.choices[0].message.content);
     const output = {
       sentiment:  result.sentiment  || 'neutral',
-      score:      result.score      || 0.5,
+      score:      result.score      ?? 0.5,
       intensity:  result.intensity  || 'neutral',
-      confidence: result.confidence || 0.7,
+      confidence: result.confidence ?? 0.7,
       language:   result.language   || 'unknown',
       emotions:   result.emotions   || [],
       toxicity:   result.toxicity   || 0,

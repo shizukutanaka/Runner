@@ -26,7 +26,12 @@ router.post('/import', requireRole('admin'), validate(settingsSchema.importSetti
 
 // ユーザー単位の設定操作
 router.get('/user/:userId', requireRole('admin'), requireUserParam, ctrl.getSettings);
-router.put('/user/:userId', requireRole('admin'), requireUserParam, ctrl.updateSettings);
+router.put(
+  '/user/:userId',
+  requireRole('admin'),
+  validateUserBody(settingsSchema.updateSettings),
+  ctrl.updateSettings
+);
 
 // テーマ色設定
 router.put('/user/:userId/theme', requireRole('admin'), validateUserBody(settingsSchema.setTheme), ctrl.setTheme);
@@ -96,6 +101,11 @@ router.post('/user/:userId/execute-restore', requireRole('admin'), validateUserB
 // アクセス権限チェック
 // スローモード設定
 router.get('/user/:userId/slow-mode', requireRole('admin'), requireUserParam, ctrl.getSlowModeSettings);
-router.put('/user/:userId/slow-mode', requireRole('admin'), requireUserParam, ctrl.updateSlowModeSettings);
+router.put(
+  '/user/:userId/slow-mode',
+  requireRole('admin'),
+  validateUserBody(settingsSchema.updateSlowModeSettings),
+  ctrl.updateSlowModeSettings
+);
 
 module.exports = router;
