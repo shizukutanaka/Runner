@@ -3,6 +3,7 @@ const db = require('../../src/db');
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const asyncHandler = require('../utils/asyncHandler');
+const { normalizePaginationInteger } = require('../utils/pagination');
 
 // 通知設定デフォルト
 const defaultNotificationSettings = {
@@ -1621,6 +1622,8 @@ exports.setCommentTag = (req, res, next) => {
 exports.getCommentEditHistory = (req, res, next) => {
   const { commentId } = req.params;
   const { limit = 50, offset = 0 } = req.query;
+  const paginationLimit = normalizePaginationInteger(limit, 50, 1, 100);
+  const paginationOffset = normalizePaginationInteger(offset, 0, 0);
 
   if (!commentId) {
     return next({ status: 400, message: 'コメントIDを指定してください' });
@@ -1633,7 +1636,7 @@ exports.getCommentEditHistory = (req, res, next) => {
     LIMIT ? OFFSET ?
   `;
 
-  db.all(sql, [commentId, limit, offset], (err, rows) => {
+  db.all(sql, [commentId, paginationLimit, paginationOffset], (err, rows) => {
     if (err) {
       return next({
         status: 500,

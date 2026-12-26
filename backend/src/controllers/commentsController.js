@@ -318,8 +318,8 @@ const getComments = asyncHandler(async (req, res) => {
   }
 
   const whereClause = filters.length > 0 ? `WHERE ${filters.join(' AND ')}` : '';
-  const paginationLimit = Math.min(Number(limit) || 50, 200);
-  const paginationOffset = Math.max(Number(offset) || 0, 0);
+  const paginationLimit = normalizePaginationInteger(limit, 50, 1, 200);
+  const paginationOffset = normalizePaginationInteger(offset, 0, 0);
 
   const totalRow = await dbGet(`SELECT COUNT(*) as total FROM comments ${whereClause}`, params);
   const rows = await dbAll(
