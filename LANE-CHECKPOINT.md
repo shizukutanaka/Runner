@@ -29,3 +29,13 @@
 
 ## 次の段
 実コントローラを境界入力で呼び、是正前の実測表を作る。
+
+## 実測（是正前、2026-12-28）
+実コントローラを直接呼び、limit/offset に `2`,`0`,`-5`,`2.9`,`999999`,`100000000000000000000`,`1e999`,`Infinity`,`NaN`,`abc`,`2abc`,空文字を入れて 108 ケースを実測した。主な差異:
+
+- `limit=0`: monitoring の2箇所は 1 だが、moderation/analytics の4箇所は既定値（50または10）へ化ける。
+- `limit/offset=1e999`: 6箇所すべて parseInt の prefix 解釈で 1 になり、共通正規化の期待（非 finite として既定値）とずれる。
+- `limit/offset=2abc`: 6箇所すべて prefix 解釈で 2 になり、共通正規化の期待（既定値）とずれる。
+- `offset=100000000000000000000`: monitoring.getAlerts と moderation.getHeldMessages は SQLite バインドで 500。monitoring.getLogs は SQL を使わず 200 で巨大 offset を返す。
+
+次の段: 既存回帰テストファイルに先に落ちるテストを追加し、共通 `normalizePaginationInteger` と repo 既存の SQLite offset バインド方針へ揃える。
