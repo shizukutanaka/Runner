@@ -8,6 +8,7 @@ const os = require('os');
 const si = require('systeminformation');
 const logger = require('../logger');
 const { metricsCollector } = require('../middleware/monitoring');
+const { normalizePaginationInteger } = require('../utils/pagination');
 const fs = require('fs').promises;
 const path = require('path');
 
@@ -268,9 +269,8 @@ exports.getLogs = async (req, res, next) => {
   // DBにテーブルを足しても、そこへ書く経路が無い以上いつまでも空のままになる。
   try {
     const { level = 'all', limit = 100, offset = 0, startDate, endDate } = req.query;
-    const parsedLimit = parseInt(limit, 10);
-    const max = Math.min(Math.max(Number.isNaN(parsedLimit) ? 100 : parsedLimit, 1), 500);
-    const skip = Math.max(parseInt(offset, 10) || 0, 0);
+    const max = normalizePaginationInteger(limit, 100, 1, 500);
+    const skip = normalizePaginationInteger(offset, 0, 0);
     const parsedStartDate = startDate ? new Date(startDate).getTime() : null;
     const parsedEndDate = endDate ? new Date(endDate).getTime() : null;
 
@@ -419,10 +419,9 @@ exports.getAlerts = async (req, res, next) => {
       limit = 50,
       offset = 0
     } = req.query;
-    const parsedLimit = parseInt(limit, 10);
-    const safeLimit = Math.min(Math.max(Number.isNaN(parsedLimit) ? 50 : parsedLimit, 1), 200);
-    const parsedOffset = parseInt(offset, 10);
-    const safeOffset = Math.max(Number.isNaN(parsedOffset) ? 0 : parsedOffset, 0);
+    const safeLimit = normalizePaginationInteger(limit, 50, 1, 200);
+    const safeOffset = normalizePaginationInteger(offset, 0, 0);
+    const sqliteOffset = Math.min(safeOffset, Number.MAX_SAFE_INTEGER);
 
     let query = `
       SELECT
@@ -456,7 +455,7 @@ exports.getAlerts = async (req, res, next) => {
     }
 
     query += ' ORDER BY created_at DESC LIMIT ? OFFSET ?';
-    params.push(safeLimit, safeOffset);
+    params.push(safeLimit, sqliteOffset);
 
     const alerts = await new Promise((resolve, reject) => {
       db.all(query, params, (err, rows) => {

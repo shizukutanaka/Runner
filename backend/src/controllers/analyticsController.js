@@ -3,6 +3,7 @@ const logger = require('../logger');
 // E-35: BAN系列は audit_logs を読む。このサービスは require された時点で
 // テーブルを作るので、ここで読み込んでおくこと自体が前提条件の充足になる
 require('../services/auditLog');
+const { normalizePaginationInteger } = require('../utils/pagination');
 
 const dbGet = (sql, params = []) => new Promise((resolve, reject) => {
   db.get(sql, params, (err, row) => { if (err) reject(err); else resolve(row); });
@@ -128,7 +129,7 @@ exports.getGraph = async (req, res, next) => {
 // 混ぜると「届かなかった」と誤って表示することになる。
 exports.getModerationActions = async (req, res, next) => {
   try {
-    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 200);
+    const limit = normalizePaginationInteger(req.query.limit, 50, 1, 200);
     const rows = await dbAll(
       `SELECT a.id, a.action, a.actor_id, a.resource_id, a.timestamp, a.metadata,
               u.username, u.platform
@@ -264,7 +265,7 @@ exports.externalIntegration = notImplemented('外部サービス連携');
 // 履歴取得（直近のモデレーション操作の履歴）
 exports.getHistory = async (req, res, next) => {
   try {
-    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 200);
+    const limit = normalizePaginationInteger(req.query.limit, 50, 1, 200);
     const rows = await dbAll(
       `SELECT id, user, platform, status, moderation_reason, moderation_timestamp
        FROM comments
@@ -337,7 +338,7 @@ exports.getTrend = async (req, res, next) => {
 // ランキング取得（コメント数上位ユーザー）
 exports.getRanking = async (req, res, next) => {
   try {
-    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 10, 1), 100);
+    const limit = normalizePaginationInteger(req.query.limit, 10, 1, 100);
     const rows = await dbAll(
       `SELECT user, COUNT(*) as commentCount
        FROM comments GROUP BY user ORDER BY commentCount DESC LIMIT ?`,

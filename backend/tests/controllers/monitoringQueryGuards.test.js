@@ -139,7 +139,12 @@ describe('monitoringController query interpretation guards', () => {
   it.each([
     [{ limit: '-5', offset: '-3' }, 1, 0],
     [{ limit: 'abc' }, 50, 0],
-    [{ limit: '999999' }, 200, 0]
+    [{ limit: '999999' }, 200, 0],
+    [{ limit: '0' }, 1, 0],
+    [{ limit: '1e999' }, 50, 0],
+    [{ limit: '2abc' }, 50, 0],
+    [{ offset: '1e999' }, 50, 0],
+    [{ offset: '2abc' }, 50, 0]
   ])('getAlerts は危険な limit/offset %o を安全値 limit=%i offset=%i にする', async (query, expectedLimit, expectedOffset) => {
     const { response, error } = await invokeGetAlerts(query);
 
@@ -161,5 +166,36 @@ describe('monitoringController query interpretation guards', () => {
     expect(params.slice(-2)).toEqual([25, 7]);
     expect(response.data.pagination.limit).toBe(25);
     expect(response.data.pagination.offset).toBe(7);
+  });
+
+  it('getLogs は指数表記の溢れと prefix 文字列を parseInt の途中結果にせず既定値へ倒す', async () => {
+    await writeFixture([JSON.stringify(validInfo), JSON.stringify(validError)]);
+
+    for (const [query, expectedLimit, expectedOffset] of [
+      [{ limit: '0' }, 1, 0],
+      [{ limit: '1e999' }, 100, 0],
+      [{ limit: '2abc' }, 100, 0],
+      [{ offset: '1e999' }, 100, 0],
+      [{ offset: '2abc' }, 100, 0]
+    ]) {
+      const { response, error } = await invokeGetLogs(query);
+
+      expect(error).toBeNull();
+      expect(response.status).toBe(200);
+      expect(response.data.pagination.limit).toBe(expectedLimit);
+      expect(response.data.pagination.offset).toBe(expectedOffset);
+    }
+  });
+
+  it('getAlerts は SQLite へ渡す巨大 finite offset を安全整数に制限し、応答の offset は保持する', async () => {
+    const hugeOffset = '100000000000000000000';
+    const { response, error } = await invokeGetAlerts({ limit: '2', offset: hugeOffset });
+
+    expect(error).toBeNull();
+    expect(response.status).toBe(200);
+    const params = db.all.mock.calls[0][1];
+    expect(params.slice(-2)).toEqual([2, Number.MAX_SAFE_INTEGER]);
+    expect(response.data.pagination.limit).toBe(2);
+    expect(response.data.pagination.offset).toBe(1e20);
   });
 });
