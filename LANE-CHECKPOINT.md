@@ -46,3 +46,10 @@
 - 修正後: 同4ファイル 43/43 合格。是正後の108ケース実測では共通正規化との差異 0、非200/ next error 0。
 
 次の段: バックエンド全走 `cd backend && npx jest`。
+
+## 全走結果（2026-12-28）
+`cd backend && npx jest` 完走: 82/82 suites passed、925/925 tests passed、skip 0、exit 0。Jest は既存の timer 系 open handle を3件報告したが失敗ではない。対象3コントローラの eslint は error 0（既存 warning のみ）。
+
+テスト件数の増加に伴い、repo の規約どおり README.md / docs/AI_AGENT_HANDBOOK.md の backend 件数を 82 suites・925 tests・2026-12-28 時点へ同期した（PR #15 分を含む現行実測値）。
+
+状態: 実装・検証完了。REPORT.md 作成へ進む。
