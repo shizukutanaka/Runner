@@ -39,3 +39,10 @@
 - `offset=100000000000000000000`: monitoring.getAlerts と moderation.getHeldMessages は SQLite バインドで 500。monitoring.getLogs は SQL を使わず 200 で巨大 offset を返す。
 
 次の段: 既存回帰テストファイルに先に落ちるテストを追加し、共通 `normalizePaginationInteger` と repo 既存の SQLite offset バインド方針へ揃える。
+
+## 是正と回帰テスト（2026-12-28）
+- テスト追加後・実装修正前: 対象4ファイルを `npx jest ... --runInBand` で実行し、43件中21件失敗（期待どおり修正前に落ちることを確認）。
+- 実装: 6箇所の手書き clamp を `normalizePaginationInteger` へ置換。SQLに渡す巨大 finite offset は、repo 既存の usersController と同じく応答上の offset を保持しつつバインド値だけ `Number.MAX_SAFE_INTEGER` 以下へ制限（monitoring.getAlerts / moderation.getHeldMessages）。
+- 修正後: 同4ファイル 43/43 合格。是正後の108ケース実測では共通正規化との差異 0、非200/ next error 0。
+
+次の段: バックエンド全走 `cd backend && npx jest`。

@@ -121,4 +121,33 @@ describe('Held Messages Queue', () => {
       .send({ action: 'invalid_action' })
       .expect(400);
   });
+
+  test.each([
+    ['limit=0', 1, 0],
+    ['limit=1e999', 50, 0],
+    ['limit=2abc', 50, 0],
+    ['offset=1e999', 50, 0],
+    ['offset=2abc', 50, 0],
+    ['limit=2.9&offset=1.9', 2, 1]
+  ])('normalizes pagination boundary %s under the shared contract', async (query, expectedLimit, expectedOffset) => {
+    const res = await request(app)
+      .get(`/api/moderation/held-messages?${query}`)
+      .set('Authorization', `Bearer ${moderatorToken}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.pagination).toMatchObject({
+      limit: expectedLimit,
+      offset: expectedOffset
+    });
+  });
+
+  test('accepts a huge finite offset without a SQLite bind error', async () => {
+    const res = await request(app)
+      .get('/api/moderation/held-messages?limit=2&offset=100000000000000000000')
+      .set('Authorization', `Bearer ${moderatorToken}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.messages).toEqual([]);
+    expect(res.body.data.pagination).toMatchObject({ limit: 2, offset: 1e20 });
+  });
 });

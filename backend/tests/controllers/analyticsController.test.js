@@ -79,4 +79,32 @@ describe('analyticsController（実装済みスタブ・W-4）', () => {
       expect(body.implemented).toBe(false);
     }
   });
+
+  it('getHistory は limit の 0・指数表記溢れ・prefix 文字列を共通正規化に従って解釈する', async () => {
+    const uniq = `az_hist_${Date.now()}`;
+    for (let index = 0; index < 3; index += 1) {
+      await dbRun(
+        'INSERT INTO comments (id,platform,user,content,timestamp,status,moderation_reason,moderation_timestamp) VALUES (?,?,?,?,datetime(\'now\'),\'deleted\',\'boundary\',datetime(\'now\'))',
+        [`${uniq}_${index}`, 'youtube', `${uniq}_u${index}`, 'boundary']
+      );
+    }
+
+    expect((await invoke(analytics.getHistory, { query: { limit: '0' } })).body.count).toBe(1);
+    expect((await invoke(analytics.getHistory, { query: { limit: '1e999' } })).body.count).toBeGreaterThan(2);
+    expect((await invoke(analytics.getHistory, { query: { limit: '2abc' } })).body.count).toBeGreaterThan(2);
+  });
+
+  it('getRanking は limit の 0・指数表記溢れ・prefix 文字列を共通正規化に従って解釈する', async () => {
+    const uniq = `az_rank_${Date.now()}`;
+    for (let index = 0; index < 3; index += 1) {
+      await dbRun(
+        'INSERT INTO comments (id,platform,user,content,timestamp,status) VALUES (?,?,?,?,datetime(\'now\'),\'visible\')',
+        [`${uniq}_${index}`, 'youtube', `${uniq}_u${index}`, 'boundary']
+      );
+    }
+
+    expect((await invoke(analytics.getRanking, { query: { limit: '0' } })).body.ranking).toHaveLength(1);
+    expect((await invoke(analytics.getRanking, { query: { limit: '1e999' } })).body.ranking.length).toBeGreaterThan(2);
+    expect((await invoke(analytics.getRanking, { query: { limit: '2abc' } })).body.ranking.length).toBeGreaterThan(2);
+  });
 });

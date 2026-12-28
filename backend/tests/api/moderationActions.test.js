@@ -119,4 +119,19 @@ describe('横断的なモデレーション操作履歴（E-38）', () => {
     const bad = await listActions({ limit: 'abc' });
     expect(Array.isArray(bad.actions)).toBe(true);
   });
+
+  it('limit の 0・指数表記溢れ・prefix 文字列を共通正規化に従って解釈する', async () => {
+    const probe = `ma_clamp_${Date.now()}`;
+    for (let index = 0; index < 3; index += 1) {
+      await dbRun(
+        `INSERT INTO audit_logs (timestamp, action, actor_id, resource_type, resource_id, metadata)
+         VALUES (datetime('now'), 'users.timeout', 'clamp-probe', 'users', ?, '{}')`,
+        [`${probe}_${index}`]
+      );
+    }
+
+    expect((await listActions({ limit: '0' })).count).toBe(1);
+    expect((await listActions({ limit: '1e999' })).count).toBeGreaterThan(2);
+    expect((await listActions({ limit: '2abc' })).count).toBeGreaterThan(2);
+  });
 });

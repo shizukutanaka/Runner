@@ -1,6 +1,7 @@
 const moderationService = require('../services/moderationService');
 const db = require('../db');
 const logger = require('../logger');
+const { normalizePaginationInteger } = require('../utils/pagination');
 
 const dbGet = (sql, params = []) => new Promise((resolve, reject) => {
   db.get(sql, params, (err, row) => { if (err) reject(err); else resolve(row); });
@@ -277,8 +278,9 @@ exports.getHeldMessages = async (req, res, next) => {
   try {
     const { status = 'pending', limit = 50, offset = 0, sortBy = 'created_at', sortOrder = 'desc' } = req.query;
 
-    const safeLimit = Math.min(Math.max(parseInt(limit, 10) || 50, 1), 200);
-    const safeOffset = Math.max(parseInt(offset, 10) || 0, 0);
+    const safeLimit = normalizePaginationInteger(limit, 50, 1, 200);
+    const safeOffset = normalizePaginationInteger(offset, 0, 0);
+    const sqliteOffset = Math.min(safeOffset, Number.MAX_SAFE_INTEGER);
     const sortColumn = HELD_MESSAGE_SORT_COLUMNS.has(sortBy) ? sortBy : 'created_at';
     const sortDirection = sortOrder === 'asc' ? 'ASC' : 'DESC';
 
@@ -287,7 +289,7 @@ exports.getHeldMessages = async (req, res, next) => {
 
     const rows = await dbAll(
       `SELECT * FROM held_messages ${whereClause} ORDER BY ${sortColumn} ${sortDirection} LIMIT ? OFFSET ?`,
-      [...whereParams, safeLimit, safeOffset]
+      [...whereParams, safeLimit, sqliteOffset]
     );
 
     const countsByStatus = await dbAll(
